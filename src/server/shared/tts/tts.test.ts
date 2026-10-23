@@ -101,6 +101,29 @@ describe('audio mastering and probing', () => {
     expect(atempoFilterChain(0.25)).toBe('atempo=0.5,atempo=0.5');
   });
 
+  it('requests 48 kHz output for normal and atempo mastering', async () => {
+    const spawnMock = vi.mocked(spawn).mockImplementation(() => {
+      const process = new EventEmitter();
+      queueMicrotask(() => process.emit('error', new Error('ffmpeg missing')));
+      return process as never;
+    });
+
+    await expect(masterAudio(Buffer.from('raw-wav'), 1)).resolves.toEqual(Buffer.from('raw-wav'));
+    await expect(masterAudio(Buffer.from('raw-wav'), 1.2)).rejects.toThrow('ffmpeg missing');
+
+    expect(spawnMock).toHaveBeenCalledTimes(2);
+    for (const [, args] of spawnMock.mock.calls) {
+      const ffmpegArgs = args as readonly string[];
+      const sampleRateIndex = ffmpegArgs.indexOf('-ar');
+      const filterIndex = ffmpegArgs.indexOf('-af');
+
+      expect(ffmpegArgs.slice(sampleRateIndex, sampleRateIndex + 2)).toEqual(['-ar', '48000']);
+      expect(sampleRateIndex).toBeGreaterThan(filterIndex + 1);
+      expect(sampleRateIndex).toBeLessThan(ffmpegArgs.length - 1);
+      expect(ffmpegArgs.at(-1)).toMatch(/mastered\.wav$/);
+    }
+  });
+
   it('falls back to the unmastered buffer only when no tempo change is requested', async () => {
     const spawnMock = vi.mocked(spawn).mockImplementation(() => {
       const process = new EventEmitter();

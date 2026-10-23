@@ -49,7 +49,7 @@ export async function masterAudio(buffer: Buffer, speed = 1): Promise<Buffer> {
   const output = path.join(directory, 'mastered.wav');
   try {
     await writeFile(input, buffer);
-    await runProcess(config.FFMPEG_PATH, ['-y', '-i', input, '-af', audioMasteringFilter(speed), '-c:a', 'pcm_s16le', output]);
+    await runProcess(config.FFMPEG_PATH, ['-y', '-i', input, '-af', audioMasteringFilter(speed), '-c:a', 'pcm_s16le', '-ar', '48000', output]);
     return await readFile(output);
   } catch (error) {
     logger.warn('Audio mastering failed; using unmastered audio.', error);
