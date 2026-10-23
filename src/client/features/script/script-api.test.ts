@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { generateScript, getClaudeCliStatus, getFinalQaManualPrompt, getManualScriptPrompt, getRegenerationManualPrompt, importFinalQa, importManualScript, importRegeneratedChapter, isHardStopRegenerationError, parseSseFrames, QAResultSchema, regenerateChapter, regenerateWithClaudeCli, runFinalQa, setAiProvider } from './api';
+import { finalizeScript, generateScript, getClaudeCliStatus, getFinalQaManualPrompt, getManualScriptPrompt, getRegenerationManualPrompt, importFinalQa, importManualScript, importRegeneratedChapter, isHardStopRegenerationError, parseSseFrames, QAResultSchema, regenerateChapter, regenerateWithClaudeCli, runFinalQa, setAiProvider } from './api';
 
 describe('script SSE parser', () => {
   it('buffers incomplete frames and returns complete events in order', () => {
@@ -51,6 +51,19 @@ describe('script SSE parser', () => {
 });
 
 describe('script generation API', () => {
+  it('sends confirmReset only for an explicitly confirmed finalization retry', async () => {
+    const project = { id: 'project-1', title: 'Project', status: 'assets', language: 'vi', brief: 'A sufficiently long brief', referencesText: '', scriptPresetId: 'documentary', targetDurationSec: 60, chapterCount: 1, voiceId: null, aiProvider: 'claude', renderEngine: 'ffmpeg', voiceoverVoice: 'Truc Ly', renderFileId: null, bgmMood: '', bgmFileId: null, renderSettings: { aspect: '16:9', width: 1920, height: 1080, fps: 30 }, scenes: [], chapters: [], openLoops: [], motif: null, version: 2, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify(project), { status: 200, headers: { 'content-type': 'application/json' } }));
+
+    await expect(finalizeScript('project/1')).resolves.toMatchObject({ id: 'project-1' });
+    await expect(finalizeScript('project/1', { confirmReset: true })).resolves.toMatchObject({ id: 'project-1' });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/project/project%2F1/finalize-script', expect.objectContaining({ method: 'POST' }));
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({ body: undefined });
+    expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/project/project%2F1/finalize-script', expect.objectContaining({ method: 'POST', body: JSON.stringify({ confirmReset: true }) }));
+    fetchMock.mockRestore();
+  });
+
   it('posts resume mode to the existing script-generation route', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ jobId: 'job-script-1' }), { status: 201 }));
 

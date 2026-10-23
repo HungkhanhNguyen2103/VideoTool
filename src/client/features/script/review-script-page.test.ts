@@ -1,6 +1,40 @@
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import { getResumableChapterNo, getReviewStepperState, formatCliStatusVersion, qaReviewerDisplay, regenerationStatusLabel, shouldOfferOpeningHook } from './ReviewScriptPage';
+import { countFinalizeResetData, finalizeResetConfirmationMessage, isFinalizeResetConflict } from './finalize-reset-counts';
+
+describe('finalize reset confirmation', () => {
+  it('counts replaced scenes and unique visual and audio files', () => {
+    expect(countFinalizeResetData([
+      { assetFileId: 'visual-1', audioFileId: 'audio-1', sfxFileId: 'audio-2', videoKeyframeFileId: null, videoTailFileId: null, depthMap: null },
+      { assetFileId: 'visual-1', audioFileId: 'audio-1', sfxFileId: null, videoKeyframeFileId: 'visual-2', videoTailFileId: null, depthMap: { fileId: 'visual-3' } },
+    ])).toEqual({ scenes: 2, visualFiles: 3, audioFiles: 2 });
+  });
+
+  it('states that references, timings, and prompts reset while stored files remain', () => {
+    const message = finalizeResetConfirmationMessage({ scenes: 2, visualFiles: 3, audioFiles: 1 });
+    expect(message).toContain('2');
+    expect(message).toContain('3');
+    expect(message).toContain('1');
+    expect(message).toMatch(/tham chiếu/i);
+    expect(message).toMatch(/thời gian căn chỉnh/i);
+    expect(message).toMatch(/prompt/i);
+    expect(message).toMatch(/vẫn.*ổ đĩa/i);
+  });
+
+  it('offers a confirmed retry only for the downstream-data conflict', async () => {
+    expect(isFinalizeResetConflict(409, 'SCENES_HAVE_DOWNSTREAM_DATA')).toBe(true);
+    expect(isFinalizeResetConflict(409, 'conflict')).toBe(false);
+    expect(isFinalizeResetConflict(503, 'FINALIZE_BACKUP_UNAVAILABLE')).toBe(false);
+
+    const source = await readFile('src/client/features/script/ReviewScriptPage.tsx', 'utf8');
+    expect(source).toMatch(/isFinalizeResetConflict\(error\.status, error\.code\)[\s\S]*?window\.confirm\(finalizeResetConfirmationMessage\(counts\)\)[\s\S]*?api\.finalizeScript\(projectId, \{ confirmReset: true \}\)/);
+  });
+
+  it('keeps prompt-only scenes in scene counts without inventing file counts', () => {
+    expect(countFinalizeResetData([{ sfxPrompt: 'Wind', motionPrompt: 'Tilt up' }])).toEqual({ scenes: 1, visualFiles: 0, audioFiles: 0 });
+  });
+});
 
 describe('ReviewScriptPage stepper', () => {
   it('marks script generation as not started when there are no chapters or job', () => {

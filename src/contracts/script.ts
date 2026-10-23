@@ -33,6 +33,9 @@ export const GenerateScriptRequestSchema = z.object({
 }).strict();
 export type GenerateScriptRequest = z.infer<typeof GenerateScriptRequestSchema>;
 
+export const FinalizeScriptRequestSchema = z.object({ confirmReset: z.boolean().optional() });
+export type FinalizeScriptRequest = z.infer<typeof FinalizeScriptRequestSchema>;
+
 export const ClaudeCliStatusSchema = z.object({
   available: z.boolean(),
   version: z.string().optional(),

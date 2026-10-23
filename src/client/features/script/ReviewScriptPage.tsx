@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { ApiError } from '../../shared/api-client';
 import type { AiProvider } from '../../../contracts/project';
 import { AI_MODEL_REGISTRY } from '../../../contracts/ai-models';
 import { CLAUDE_CLI_DEFAULT_EFFORT, CLAUDE_CLI_DEFAULT_MODEL } from '../../../contracts/claude-cli';
@@ -18,6 +19,7 @@ import { useJobProgress } from '../../shared/hooks/use-job-progress';
 import { BlockingProgressDialog } from '../../shared/ui/BlockingProgressDialog';
 import { isStudioLocked, type BlockingProgressInput, type BlockingTask } from '../../shared/ui/blocking-progress';
 import { cancelJob } from '../../shared/job-api';
+import { countFinalizeResetData, finalizeResetConfirmationMessage, isFinalizeResetConflict } from './finalize-reset-counts';
 import { AiModelSelect, aiModelForProviderChange } from '../../shared/ai/AiModelSelect';
 import { ChapterRegenModelHelp, ChapterRegenModelSelect } from './ChapterRegenModelSelect';
 import * as api from './api';
@@ -1082,7 +1084,23 @@ export function ReviewScriptPage() {
     if (!window.confirm(`Chốt kịch bản và chia cảnh?${upstreamNote}`)) return;
     setFinalizeError(null);
     try { await api.finalizeScript(projectId); toast('Đã chốt kịch bản.'); navigate(`/production/${projectId}/studio`); } catch (error) {
-      const message = error instanceof Error ? error.message : 'Không thể chốt kịch bản.';
+      let reportedError: unknown = error;
+      if (error instanceof ApiError && isFinalizeResetConflict(error.status, error.code)) {
+        const refreshed = await projectQuery.refetch();
+        if (refreshed.data?.id === projectId) {
+          const counts = countFinalizeResetData(refreshed.data.scenes);
+          if (!window.confirm(finalizeResetConfirmationMessage(counts))) return;
+          try {
+            await api.finalizeScript(projectId, { confirmReset: true });
+            toast('Đã chốt kịch bản.');
+            navigate(`/production/${projectId}/studio`);
+            return;
+          } catch (retryError) {
+            reportedError = retryError;
+          }
+        }
+      }
+      const message = reportedError instanceof Error ? reportedError.message : 'Không thể chốt kịch bản.';
       setFinalizeError(message);
       toast(message);
     }

@@ -1,6 +1,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
+import express from 'express';
 import { Collection } from 'mongodb';
 import { CreateProjectRequestSchema, ProjectDetailSchema } from '../../../contracts/project';
 import { ChapterDocSchema, ChapterSnapshotSchema } from '../../../contracts/script';
@@ -8,9 +12,12 @@ import { AppError } from '../../shared/errors';
 import { getCollection } from '../../db/client';
 import { closeTestMongo, startTestMongo } from '../../../test-utils/mongo';
 import { createApp } from '../../app';
+import { errorHandler } from '../../error-handler';
 import { getAiClient } from '../../shared/ai';
-import { applyEmptySceneVisualPrompts, applyEmptySceneVisualPromptsWithResult, createProject, getProject, getProjectHistory, patchProjectScene, replaceProjectChapters, replaceProjectScenes, replaceProjectScript, setProjectAiProvider, setProjectSceneActive } from '../project';
+import { createFileStoreService } from '../file-store/service';
+import { applyEmptySceneVisualPrompts, applyEmptySceneVisualPromptsWithResult, createProject, getProject, getProjectHistory, patchProjectScene, replaceProjectChapters, replaceProjectScenes, replaceProjectScript, setProjectAiProvider, setProjectSceneActive, type ProjectDoc } from '../project';
 import { buildRegenerationPromptForChapter, finalizeScript, generateScript, patchChapter, regenerateChapter, restoreChapters, saveGeneratedScript, snapshotOf } from './service';
+import { createScriptRouter } from './routes';
 import { runFinalQa } from './qa';
 
 const aiMock = vi.hoisted(() => ({ model: 'deepseek-chat', chat: vi.fn(), chatWithMetadata: vi.fn(), stream: vi.fn() }));
@@ -43,14 +50,31 @@ beforeEach(async () => {
 });
 afterAll(() => closeTestMongo());
 let server: Server | null = null;
+let isolatedFilesDirs: string[] = [];
+let isolatedFileProjectIds: string[] = [];
 afterEach(async () => {
   const current = server;
   server = null;
   if (current) await new Promise<void>((resolve) => current.close(() => resolve()));
+  if (isolatedFileProjectIds.length > 0) {
+    await getCollection('files').deleteMany({ projectId: { $in: isolatedFileProjectIds } });
+  }
+  isolatedFileProjectIds = [];
+  await Promise.all(isolatedFilesDirs.map((dir) => rm(dir, { recursive: true, force: true })));
+  isolatedFilesDirs = [];
 });
 
-async function startScriptServer(): Promise<string> {
-  const app = createApp({ filesDir: './data/files', clientDir: null });
+async function startScriptServer(filesDir = './data/files'): Promise<string> {
+  const app = createApp({ filesDir, clientDir: null });
+  await new Promise<void>((resolve) => { server = app.listen(0, () => resolve()); });
+  return `http://127.0.0.1:${(server!.address() as AddressInfo).port}`;
+}
+
+async function startScriptServerWithoutBackupWriter(): Promise<string> {
+  const app = express();
+  app.use(express.json());
+  app.use('/api/project', createScriptRouter({ enqueueJob: async () => ({ id: 'test-job' }) }));
+  app.use(errorHandler);
   await new Promise<void>((resolve) => { server = app.listen(0, () => resolve()); });
   return `http://127.0.0.1:${(server!.address() as AddressInfo).port}`;
 }
@@ -1429,6 +1453,209 @@ describe('script contracts', () => {
     const response = await fetch(`${base}/api/project/${project.id}/finalize-script`, { method: 'POST' });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ status: 'assets', scenes: [expect.objectContaining({ narration: 'One' })] });
+  });
+
+  it('does not reject clean finalization solely because the project version changed', async () => {
+    const project = await createProject(projectInput);
+    await replaceProjectChapters(project.id, [{ id: 'chapter-1', no: 1, title: 'Opening', paragraphs: ['One'], status: 'approved', scenesCount: null, durationSec: null }], null, 'script');
+    const originalFindOne = Collection.prototype.findOne;
+    const spy = vi.spyOn(Collection.prototype, 'findOne').mockImplementationOnce(async function (this: Collection, ...args) {
+      const result = await originalFindOne.apply(this, args);
+      await setProjectAiProvider(project.id, 'claude');
+      return result;
+    });
+    try {
+      await expect(finalizeScript(project.id)).resolves.toBeUndefined();
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await getProject(project.id)).scenes.map((scene) => scene.narration)).toEqual(['One']);
+  });
+
+  it('accepts confirmReset on a clean project without creating a backup and matches the clean path', async () => {
+    const cleanProject = await createProject(projectInput);
+    const confirmedProject = await createProject(projectInput);
+    isolatedFileProjectIds.push(cleanProject.id, confirmedProject.id);
+    const chapters = [{ id: 'chapter-1', no: 1, title: 'Opening', paragraphs: ['Fresh narration'], status: 'approved' as const, scenesCount: null, durationSec: null }];
+    const cleanScene = {
+      id: 'old-clean-scene', narration: 'Old narration', visualPrompt: '', durationSec: 1,
+      assetType: 'image' as const, assetFileId: null, audioFileId: null, sfxPrompt: '', motionPrompt: '', sfxFileId: null,
+    };
+    for (const project of [cleanProject, confirmedProject]) {
+      await replaceProjectChapters(project.id, chapters, null, 'script');
+      await replaceProjectScenes(project.id, [{ ...cleanScene }], 'assets');
+    }
+    const filesDir = await mkdtemp(join(tmpdir(), 'video-tool-script-finalize-clean-'));
+    isolatedFilesDirs.push(filesDir);
+    const testStore = createFileStoreService(filesDir);
+    const base = await startScriptServer(filesDir);
+
+    const cleanResponse = await fetch(`${base}/api/project/${cleanProject.id}/finalize-script`, { method: 'POST' });
+    const confirmedResponse = await fetch(`${base}/api/project/${confirmedProject.id}/finalize-script`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ confirmReset: true }),
+    });
+    expect(cleanResponse.status).toBe(200);
+    expect(confirmedResponse.status).toBe(200);
+    const cleanResult = await cleanResponse.json() as { scenes: Array<Record<string, unknown>> };
+    const confirmedResult = await confirmedResponse.json() as { scenes: Array<Record<string, unknown>> };
+    const withoutIds = (scenes: Array<Record<string, unknown>>) => scenes.map((scene) => {
+      const copy = { ...scene };
+      delete copy.id;
+      return copy;
+    });
+    expect(withoutIds(confirmedResult.scenes)).toEqual(withoutIds(cleanResult.scenes));
+    expect(await testStore.listProjectFiles(cleanProject.id)).toEqual([]);
+    expect(await testStore.listProjectFiles(confirmedProject.id)).toEqual([]);
+  });
+
+  it('returns 400 for a non-boolean confirmReset and 404 for an unknown project', async () => {
+    const project = await createProject(projectInput);
+    await replaceProjectChapters(project.id, [{ id: 'chapter-1', no: 1, title: 'Opening', paragraphs: ['One'], status: 'approved', scenesCount: null, durationSec: null }], null, 'script');
+    const base = await startScriptServer();
+
+    const invalid = await fetch(`${base}/api/project/${project.id}/finalize-script`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ confirmReset: 'true' }),
+    });
+    const unknown = await fetch(`${base}/api/project/unknown-finalize-project/finalize-script`, { method: 'POST' });
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toMatchObject({ error: { code: 'validation_error' } });
+    expect(unknown.status).toBe(404);
+  });
+
+  it.each(['wordTimings', 'videoKeyframeFileId'] as const)('returns server 409 when only %s is set', async (field) => {
+    const project = await createProject(projectInput);
+    await replaceProjectChapters(project.id, [{ id: 'chapter-1', no: 1, title: 'Opening', paragraphs: ['One'], status: 'approved', scenesCount: null, durationSec: null }], null, 'script');
+    const scene = {
+      id: 'scene-with-single-downstream-field', narration: 'Old narration', visualPrompt: '', durationSec: 1,
+      assetType: field === 'videoKeyframeFileId' ? 'video' as const : 'image' as const,
+      assetFileId: null, audioFileId: null, sfxPrompt: '', motionPrompt: '', sfxFileId: null,
+      ...(field === 'videoKeyframeFileId' ? { videoKeyframeFileId: 'TEST DATA: keyframe-reference' } : {}),
+    };
+    await replaceProjectScenes(project.id, [scene], 'assets');
+    if (field === 'wordTimings') {
+      await getCollection<ProjectDoc>('projects').updateOne({ _id: project.id }, {
+        $set: { 'scenes.0.wordTimings': { audioFileId: 'TEST DATA: alignment-reference', words: [{ text: 'Old', startSec: 0, endSec: 0.5 }] } },
+      });
+    }
+    const base = await startScriptServer();
+
+    const response = await fetch(`${base}/api/project/${project.id}/finalize-script`, { method: 'POST' });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: { code: 'SCENES_HAVE_DOWNSTREAM_DATA' } });
+  });
+
+  it('returns 503 when confirmed downstream data has no backup writer', async () => {
+    const project = await createProject(projectInput);
+    await replaceProjectChapters(project.id, [{ id: 'chapter-1', no: 1, title: 'Opening', paragraphs: ['New narration'], status: 'approved', scenesCount: null, durationSec: null }], null, 'script');
+    await replaceProjectScenes(project.id, [{
+      id: 'scene-with-prompt', narration: 'Old narration', visualPrompt: 'Saved prompt', durationSec: 1,
+      assetType: 'image', assetFileId: null, audioFileId: null, sfxPrompt: '', motionPrompt: '', sfxFileId: null,
+    }], 'assets');
+    const base = await startScriptServerWithoutBackupWriter();
+
+    const response = await fetch(`${base}/api/project/${project.id}/finalize-script`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ confirmReset: true }),
+    });
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: { code: 'FINALIZE_BACKUP_UNAVAILABLE' } });
+  });
+
+  it('requires explicit reset confirmation and backs up the prior project before replacing scenes', async () => {
+    const project = await createProject(projectInput);
+    isolatedFileProjectIds.push(project.id);
+    await replaceProjectChapters(project.id, [{ id: 'chapter-1', no: 1, title: 'Opening', paragraphs: ['New narration'], status: 'approved', scenesCount: null, durationSec: null }], null, 'script');
+    const filesDir = await mkdtemp(join(tmpdir(), 'video-tool-script-finalize-data-'));
+    isolatedFilesDirs.push(filesDir);
+    const testStore = createFileStoreService(filesDir);
+    const media = await testStore.storeFile({ projectId: project.id, originalName: 'existing-scene.png', mimeType: 'image/png', buffer: Buffer.from('TEST DATA: existing scene media'), purpose: 'reference' });
+    await replaceProjectScenes(project.id, [{
+      id: 'scene-with-assets', narration: 'Old narration', visualPrompt: 'Old visual prompt', durationSec: 4,
+      assetType: 'image', assetFileId: media.id, audioFileId: null, sfxPrompt: 'Old SFX prompt', motionPrompt: '', sfxFileId: null,
+    }], 'assets');
+    const before = await getProject(project.id);
+    const base = await startScriptServer(filesDir);
+
+    const refused = await fetch(`${base}/api/project/${project.id}/finalize-script`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ confirmReset: false }),
+    });
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ error: { code: 'SCENES_HAVE_DOWNSTREAM_DATA', message: expect.any(String) } });
+    const afterRefusal = await getProject(project.id);
+    expect(afterRefusal.version).toBe(before.version);
+    expect(afterRefusal.scenes).toEqual(before.scenes);
+    expect((await testStore.listProjectFiles(project.id)).filter((file) => file.originalName.startsWith('finalize-script-backup-'))).toHaveLength(0);
+
+    const confirmed = await fetch(`${base}/api/project/${project.id}/finalize-script`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ confirmReset: true, ignored: 'stripped' }),
+    });
+    expect(confirmed.status).toBe(200);
+    const result = await confirmed.json() as { version: number; scenes: Array<{ id: string; narration: string }> };
+    expect(result.version).toBe(before.version + 2);
+    expect(result.scenes).toHaveLength(1);
+    expect(result.scenes[0]).toMatchObject({ narration: 'New narration' });
+    expect(result.scenes[0]!.id).not.toBe('scene-with-assets');
+
+    const storedFiles = await testStore.listProjectFiles(project.id);
+    const backupFile = storedFiles.find((file) => file.originalName.startsWith('finalize-script-backup-'));
+    expect(backupFile).toMatchObject({ purpose: 'reference', mimeType: 'application/json' });
+    const backup = JSON.parse(await readFile(join(filesDir, backupFile!.storedPath), 'utf8')) as {
+      formatVersion: number; projectId: string; title: string; status: string; version: number; capturedAt: string;
+      chapters: Array<{ id: string }>; scenes: Array<{ id: string; assetFileId: string | null; visualPrompt: string }>;
+    };
+    expect(backup).toMatchObject({
+      formatVersion: 1, projectId: project.id, title: project.title, status: before.status, version: before.version,
+      chapters: [{ id: 'chapter-1' }], scenes: [{ id: 'scene-with-assets', assetFileId: media.id, visualPrompt: 'Old visual prompt' }],
+    });
+    expect(new Date(backup.capturedAt).toISOString()).toBe(backup.capturedAt);
+    await expect(readFile(join(filesDir, media.storedPath))).resolves.toEqual(Buffer.from('TEST DATA: existing scene media'));
+    expect(storedFiles.some((file) => file.id === media.id)).toBe(true);
+  });
+
+  it('does not reset project data when writing a confirmed backup fails', async () => {
+    const project = await createProject(projectInput);
+    await replaceProjectChapters(project.id, [{ id: 'chapter-1', no: 1, title: 'Opening', paragraphs: ['New narration'], status: 'approved', scenesCount: null, durationSec: null }], null, 'script');
+    await replaceProjectScenes(project.id, [{
+      id: 'scene-with-prompt', narration: 'Old narration', visualPrompt: 'Old prompt', durationSec: 4,
+      assetType: 'image', assetFileId: null, audioFileId: null, sfxPrompt: '', motionPrompt: '', sfxFileId: null,
+    }], 'assets');
+    const before = await getProject(project.id);
+
+    await expect(finalizeScript(project.id, { confirmReset: true, storeBackup: async () => { throw new Error('TEST DATA: backup disk full'); } }))
+      .rejects.toThrow('TEST DATA: backup disk full');
+    const after = await getProject(project.id);
+    expect(after.version).toBe(before.version);
+    expect(after.scenes).toEqual(before.scenes);
+  });
+
+  it('keeps a successful backup and surfaces a later project write failure', async () => {
+    const project = await createProject(projectInput);
+    isolatedFileProjectIds.push(project.id);
+    await replaceProjectChapters(project.id, [{ id: 'chapter-1', no: 1, title: 'Opening', paragraphs: ['New narration'], status: 'approved', scenesCount: null, durationSec: null }], null, 'script');
+    await replaceProjectScenes(project.id, [{
+      id: 'scene-with-prompt', narration: 'Old narration', visualPrompt: 'Saved prompt', durationSec: 1,
+      assetType: 'image', assetFileId: null, audioFileId: null, sfxPrompt: '', motionPrompt: '', sfxFileId: null,
+    }], 'assets');
+    const before = await getProject(project.id);
+    const filesDir = await mkdtemp(join(tmpdir(), 'video-tool-script-finalize-write-failure-'));
+    isolatedFilesDirs.push(filesDir);
+    const testStore = createFileStoreService(filesDir);
+    const backups: unknown[] = [];
+    const spy = vi.spyOn(Collection.prototype, 'updateOne').mockImplementationOnce(async () => {
+      throw new Error('TEST DATA: project write unavailable');
+    });
+    try {
+      await expect(finalizeScript(project.id, { confirmReset: true, storeBackup: async (file) => { backups.push(await testStore.storeFile(file)); } }))
+        .rejects.toThrow('TEST DATA: project write unavailable');
+    } finally {
+      spy.mockRestore();
+    }
+    expect(backups).toHaveLength(1);
+    const storedFiles = await testStore.listProjectFiles(project.id);
+    const backup = storedFiles.find((file) => file.originalName.startsWith('finalize-script-backup-'));
+    expect(backup).toMatchObject({ purpose: 'reference', mimeType: 'application/json' });
+    await expect(readFile(join(filesDir, backup!.storedPath), 'utf8')).resolves.toContain(project.id);
+    expect((await getProject(project.id)).scenes).toEqual(before.scenes);
+    expect((await getProject(project.id)).version).toBe(before.version);
   });
 
   it('streams regeneration chunks and one done event over SSE', async () => {

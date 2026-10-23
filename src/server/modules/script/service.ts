@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { ProjectDetail } from '../../../contracts/project';
 import { estimateNarrationDurationSec, NARRATION_WORDS_PER_MINUTE, type ChapterDoc, type ChapterSnapshot, type HubrisMotif, type OpenLoop } from '../../../contracts/script';
 import { getAiModelDefinition } from '../../../contracts/ai-models';
@@ -22,6 +23,12 @@ import { parseChapterExpansion, parseRegeneratedParagraphs, parseScriptOutline, 
 import { countNarrationWords } from '../../../contracts/script';
 import { getOutlineOutputBudgets, getShortReferenceWarning, recommendScriptChapterCount, validateScriptOutline } from './ai/outline-validation';
 import { summarizeManualScriptQuality } from './quality';
+import { buildFinalizeScriptBackupFile, hasFinalizeDownstreamData, type FinalizeScriptBackupFile } from './finalize-script-guard';
+
+export type FinalizeScriptOptions = {
+  confirmReset?: boolean;
+  storeBackup?: (file: FinalizeScriptBackupFile) => Promise<unknown>;
+};
 
 export function snapshotOf(chapters: ChapterDoc[], historyBatchId?: string): ChapterSnapshot {
   return {
@@ -656,7 +663,7 @@ export async function regenerateChapter(
   }
 }
 
-export async function finalizeScript(projectId: string): Promise<void> {
+export async function finalizeScript(projectId: string, options: FinalizeScriptOptions = {}): Promise<void> {
   const project: ProjectDetail = await getProject(projectId);
   if (project.chapters.length === 0) {
     throw new AppError('At least one chapter is required before finalizing.', 422, 'NO_CHAPTERS');
@@ -668,6 +675,10 @@ export async function finalizeScript(projectId: string): Promise<void> {
     if (!chapter.paragraphs.some((paragraph) => paragraph.trim())) {
       throw new AppError(`Chapter ${chapter.no} "${chapter.title}" has no narration paragraphs. Regenerate or edit this chapter before finalizing.`, 422, 'EMPTY_CHAPTER');
     }
+  }
+  const hasDownstreamData = project.scenes.some(hasFinalizeDownstreamData);
+  if (hasDownstreamData && options.confirmReset !== true) {
+    throw new AppError('Một hoặc nhiều cảnh đã có tài nguyên hoặc dữ liệu căn chỉnh. Hãy xác nhận đặt lại trước khi chốt lại kịch bản.', 409, 'SCENES_HAVE_DOWNSTREAM_DATA');
   }
   const snapshot = snapshotOf(project.chapters);
   const scenes: SceneDoc[] = [];
@@ -698,6 +709,27 @@ export async function finalizeScript(projectId: string): Promise<void> {
     })));
     return { ...chapter, scenesCount: paragraphs.length, durationSec: chapterDurations.reduce((sum, value) => sum + value, 0) };
   });
+  const beforeWrite = await getProject(projectId);
+  const hasCurrentDownstreamData = beforeWrite.scenes.some(hasFinalizeDownstreamData);
+  if (hasCurrentDownstreamData && options.confirmReset !== true) {
+    throw new AppError('Một hoặc nhiều cảnh đã có tài nguyên hoặc dữ liệu căn chỉnh. Hãy xác nhận đặt lại trước khi chốt lại kịch bản.', 409, 'SCENES_HAVE_DOWNSTREAM_DATA');
+  }
+  if (hasCurrentDownstreamData) {
+    if (!options.storeBackup) {
+      throw new AppError('Không thể lưu bản sao lưu trước khi đặt lại cảnh.', 503, 'FINALIZE_BACKUP_UNAVAILABLE');
+    }
+    const backup = {
+      formatVersion: 1,
+      projectId: beforeWrite.id,
+      title: beforeWrite.title,
+      status: beforeWrite.status,
+      version: beforeWrite.version,
+      capturedAt: new Date().toISOString(),
+      chapters: beforeWrite.chapters,
+      scenes: beforeWrite.scenes,
+    } as const;
+    await options.storeBackup(buildFinalizeScriptBackupFile(backup, randomUUID()));
+  }
   await replaceProjectChapters(projectId, finalizedChapters, snapshot);
   await replaceProjectScenes(projectId, scenes, 'assets');
 }

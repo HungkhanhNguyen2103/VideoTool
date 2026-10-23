@@ -3,12 +3,13 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { activeScenes } from '../../../contracts/scene-active';
 import { VISUAL_STYLE_IDS } from '../../../contracts/project';
-import { CliRegenerateRequestSchema, GenerateScriptRequestSchema, ManualRegeneratePromptSchema, RegenerateChapterRequestSchema } from '../../../contracts/script';
+import { CliRegenerateRequestSchema, FinalizeScriptRequestSchema, GenerateScriptRequestSchema, ManualRegeneratePromptSchema, RegenerateChapterRequestSchema } from '../../../contracts/script';
 import { getProject, setProjectAiProvider, setProjectVisualStylePreset } from '../project';
 import { AppError } from '../../shared/errors';
 import { loadConfig } from '../../config';
 import { getClaudeCliStatus as readClaudeCliStatus, type ClaudeCliStatus } from '../../shared/claude-cli/cli-runner';
 import { buildManualScriptPrompt, buildQaPrompt } from './ai/build-prompt';
+import type { FinalizeScriptBackupFile } from './finalize-script-guard';
 import { parseManualScriptDocument, parseQaResult, translateManualParseError, validateScriptOutlineChapterCount } from './ai/parse-output';
 import { buildRegenerationPromptForChapter, finalizeScript, formatRegenerationPrompt, getChapterHistory, importRegeneratedChapter, patchChapter, regenerateChapter, restoreChapters, saveGeneratedScript } from './service';
 import { getManualOutlineWarnings, recommendScriptChapterCount } from './ai/outline-validation';
@@ -17,6 +18,7 @@ import { summarizeManualScriptQuality } from './quality';
 type EnqueueScriptJob = (input: { type: string; projectId: string; payload: unknown; maxAttempts?: number }) => Promise<{ id: string }>;
 type GetActiveScriptJob = (projectId: string, type: string) => Promise<{ id: string; payload: unknown } | null>;
 type ScriptCliStatusReader = () => Promise<ClaudeCliStatus>;
+type StoreFinalizationBackup = (params: FinalizeScriptBackupFile) => Promise<unknown>;
 
 const PatchChapterSchema = z.object({
   status: z.enum(['pending', 'approved', 'needs-fix']).optional(),
@@ -58,6 +60,7 @@ export function createScriptRouter(options: {
   enqueueJob: EnqueueScriptJob;
   getActiveJob?: GetActiveScriptJob;
   getClaudeCliStatus?: ScriptCliStatusReader;
+  storeFinalizationBackup?: StoreFinalizationBackup;
 }): Router {
   const router = Router();
 
@@ -297,7 +300,11 @@ export function createScriptRouter(options: {
   });
 
   router.post('/:id/finalize-script', async (req, res) => {
-    await finalizeScript(req.params.id);
+    const body = FinalizeScriptRequestSchema.parse(req.body ?? {});
+    await finalizeScript(req.params.id, {
+      confirmReset: body.confirmReset,
+      storeBackup: options.storeFinalizationBackup,
+    });
     res.json(await getProject(req.params.id));
   });
 

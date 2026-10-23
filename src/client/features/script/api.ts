@@ -198,6 +198,9 @@ export async function restoreChapters(projectId: string, index: number, expected
   return response.chapters;
 }
 
-export function finalizeScript(projectId: string): Promise<ProjectDetail> {
-  return apiRequest(`/api/project/${encodeURIComponent(projectId)}/finalize-script`, ProjectDetailSchema, { method: 'POST' });
+export function finalizeScript(projectId: string, options: { confirmReset?: boolean } = {}): Promise<ProjectDetail> {
+  return apiRequest(`/api/project/${encodeURIComponent(projectId)}/finalize-script`, ProjectDetailSchema, {
+    method: 'POST',
+    ...(options.confirmReset === true ? { body: { confirmReset: true } } : {}),
+  });
 }

@@ -58,7 +58,7 @@ export function createApp(options: AppOptions): Express {
   app.use('/api/channels', createChannelRouter({ getYoutubeConnection: (channelId) => getYoutubeConnection(channelId, youtubeConfig) }));
   app.use('/api/youtube', createYoutubeRouter({ config: youtubeConfig, enqueueJob, getActiveJob: getActiveJobByType }));
   app.use('/api/project', createYoutubeProjectRouter(youtubeConfig));
-  app.use('/api/project', createScriptRouter({ enqueueJob, getActiveJob: getActiveJobDetailsByType }));
+  app.use('/api/project', createScriptRouter({ enqueueJob, getActiveJob: getActiveJobDetailsByType, storeFinalizationBackup: fileStore.storeFile }));
   app.use('/api/script', createScriptCliStatusRouter());
   app.use('/api/project', fileStoreRouter);
   app.use('/api/project', assetRouter);

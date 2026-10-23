@@ -73,6 +73,10 @@ needs-fix ──edit/regen──> pending or generating
 - Paragraphs become ordered scenes with fresh ULIDs, empty `visualPrompt`, per-paragraph word-based duration estimates with a one-second minimum, and at least one scene per chapter; the target duration is not forced onto the finalized estimate.
 - Finalized scenes explicitly start with `active: true`, `assetType: 'image'`, and `assetFileId: null` for the Studio workflow.
 - Chapter metadata/history is persisted before the final scene write; `replaceProjectScenes(projectId, scenes, 'assets')` atomically updates scenes and project status.
+- `POST /api/project/:id/finalize-script` accepts optional `{ confirmReset: boolean }`. If any scene has an asset/audio/SFX file reference, visual/SFX/motion prompt, word alignment, video keyframe/tail, or depth-map reference, the server returns `409 SCENES_HAVE_DOWNSTREAM_DATA` until the caller sends `{ "confirmReset": true }`.
+- A confirmed reset with downstream data writes a JSON backup before chapter or scene writes. If the backup writer is unavailable, the route returns `503 FINALIZE_BACKUP_UNAVAILABLE` and leaves project data unchanged. The backup file uses file-store purpose `reference` and original name `finalize-script-backup-<uuid>.json`; it contains the captured project ID, title, status, version, timestamp, chapters, and scenes.
+- Finalization backups are not pruned by the application. There is no restore tool. For manual recovery, retrieve the JSON from the project's file record and restore its captured `chapters`, `scenes`, and `status` to the same project through an approved database maintenance procedure; keep referenced media files and file records intact. The backup does not contain media bytes or chapter-history snapshots.
+- The fresh downstream-data predicate is best-effort: finalization does not use compare-and-swap, so a narrow write race remains after the read and backup.
 
 ## AI abstraction
 - `src/server/shared/ai/` owns the `AiClient` interface, DeepSeek/OpenAI-compatible adapter, Claude adapter, and provider factory.
