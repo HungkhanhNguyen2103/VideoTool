@@ -12,6 +12,92 @@ function normalize(value: string): string {
     .replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
 }
 
+type NumberSeparator = { value: '.' | ','; digitOffset: number };
+type NumberToken = { digits: string; separators: NumberSeparator[] };
+type TranscriptToken = { raw: string; normalized: string; start: number; end: number };
+type MatchCandidate = { consumed: number; start: number; end: number };
+
+function parseNumberToken(value: string): NumberToken | null {
+  // Number wrappers and trailing punctuation are ignored for numeric matching only.
+  const token = value.replace(/^[("']+/u, '').replace(/[)"'%.,!?;:…]+$/u, '');
+  if (!/^\d+(?:[.,]\d+)*$/u.test(token)) return null;
+  const digits: string[] = [];
+  const separators: NumberSeparator[] = [];
+  for (const character of token) {
+    if (character === '.' || character === ',') separators.push({ value: character, digitOffset: digits.length });
+    else digits.push(character);
+  }
+  return { digits: digits.join(''), separators };
+}
+
+function isThousandsGroupedNumber(value: string): boolean {
+  const token = value.replace(/^[("']+/u, '').replace(/[)"'%.,!?;:…]+$/u, '');
+  return /^\d{1,3}(?:[.,]\d{3})+$/u.test(token);
+}
+
+function sameNumber(left: NumberToken, right: NumberToken): boolean {
+  return left.digits === right.digits
+    && left.separators.length === right.separators.length
+    && left.separators.every((separator, index) => separator.digitOffset === right.separators[index]!.digitOffset);
+}
+
+function sameToken(wanted: string, heard: string): boolean {
+  const wantedNumber = parseNumberToken(wanted);
+  const heardNumber = parseNumberToken(heard);
+  const wantedSeparated = wantedNumber?.separators.length ? wantedNumber : null;
+  const heardSeparated = heardNumber?.separators.length ? heardNumber : null;
+  if (wantedSeparated && heardSeparated) return sameNumber(wantedSeparated, heardSeparated);
+  if (wantedSeparated || heardSeparated) {
+    const separatedValue = wantedSeparated ? wanted : heard;
+    const separatedNumber = wantedSeparated ?? heardSeparated!;
+    const otherNumber = wantedSeparated ? heardNumber : wantedNumber;
+    if (otherNumber?.separators.length === 0) {
+      return separatedNumber.digits === otherNumber.digits && isThousandsGroupedNumber(separatedValue);
+    }
+  }
+  const normalizedWanted = normalize(wanted);
+  return Boolean(normalizedWanted && normalizedWanted === normalize(heard));
+}
+
+function groupedNumberCandidates(wanted: NumberToken, transcript: TranscriptToken[], startIndex: number): MatchCandidate[] {
+  const first = transcript[startIndex];
+  if (!first || !wanted.separators.length || !/^\d+$/u.test(first.raw)) return [];
+  const candidates: MatchCandidate[] = [];
+  let joined = first.raw;
+  let cursor = startIndex + 1;
+  let consumed = 1;
+  while (cursor < transcript.length) {
+    const fragment = transcript[cursor]!.raw;
+    const cleanFragment = fragment.replace(/[.,!?;:…]+$/u, '');
+    let separator: '.' | ',';
+    let digits: string;
+    let fragmentCount = 1;
+    let hasTrailingPunctuation = cleanFragment !== fragment;
+    if (/^[.,]\d+$/u.test(cleanFragment)) {
+      separator = cleanFragment[0] as '.' | ',';
+      digits = cleanFragment.slice(1);
+    } else if (/^[.,]$/u.test(fragment)) {
+      const nextFragment = transcript[cursor + 1]?.raw ?? '';
+      const cleanNextFragment = nextFragment.replace(/[.,!?;:…]+$/u, '');
+      if (!/^\d+$/u.test(cleanNextFragment)) break;
+      separator = fragment as '.' | ',';
+      digits = cleanNextFragment;
+      fragmentCount = 2;
+      hasTrailingPunctuation ||= cleanNextFragment !== nextFragment;
+    } else break;
+
+    joined += `${separator}${digits}`;
+    consumed += fragmentCount;
+    cursor += fragmentCount;
+    const parsed = parseNumberToken(joined);
+    if (!parsed) break;
+    if (sameNumber(wanted, parsed)) {
+      candidates.push({ consumed, start: first.start, end: transcript[cursor - 1]!.end });
+    }
+    if (hasTrailingPunctuation || parsed.separators.length >= wanted.separators.length) break;
+  }
+  return candidates;
+}
 /** Align exact normalized tokens in order; Whisper insertions are discarded. */
 export function alignNarrationWords(narration: string, rawWords: WhisperWord[], wavDurationSec: number): WordAlignmentResult {
   const tokens = narration.trim().split(/\s+/u).filter(Boolean);
@@ -27,32 +113,46 @@ export function alignNarrationWords(narration: string, rawWords: WhisperWord[], 
   }
 
   // A Whisper "word" may contain whitespace; distribute its span across its pieces.
-  const transcript = rawWords.flatMap((word) => {
+  const transcript: TranscriptToken[] = rawWords.flatMap((word) => {
     const pieces = word.word.trim().split(/\s+/u).filter(Boolean);
     return pieces.map((piece, index) => ({
+      raw: piece,
       normalized: normalize(piece),
       start: word.start + (word.end - word.start) * index / pieces.length,
       end: word.start + (word.end - word.start) * (index + 1) / pieces.length,
     }));
-  }).filter((word) => word.normalized);
-  const wanted = tokens.map(normalize);
+  });
+  const wanted = tokens;
   const rows = wanted.length + 1;
   const cols = transcript.length + 1;
   const dp = new Uint16Array(rows * cols);
+  const candidatesAt = (i: number, j: number): MatchCandidate[] => {
+    const candidates: MatchCandidate[] = [];
+    if (sameToken(wanted[i]!, transcript[j]!.raw)) {
+      candidates.push({ consumed: 1, start: transcript[j]!.start, end: transcript[j]!.end });
+    }
+    const number = parseNumberToken(wanted[i]!);
+    if (number?.separators.length) candidates.push(...groupedNumberCandidates(number, transcript, j));
+    return candidates;
+  };
   for (let i = wanted.length - 1; i >= 0; i -= 1) {
     for (let j = transcript.length - 1; j >= 0; j -= 1) {
-      dp[i * cols + j] = wanted[i] && wanted[i] === transcript[j]!.normalized
-        ? 1 + dp[(i + 1) * cols + j + 1]!
-        : Math.max(dp[(i + 1) * cols + j]!, dp[i * cols + j + 1]!);
+      let best = Math.max(dp[(i + 1) * cols + j]!, dp[i * cols + j + 1]!);
+      for (const candidate of candidatesAt(i, j)) {
+        best = Math.max(best, 1 + dp[(i + 1) * cols + j + candidate.consumed]!);
+      }
+      dp[i * cols + j] = best;
     }
   }
-  const matched = new Map<number, (typeof transcript)[number]>();
+  const matched = new Map<number, MatchCandidate>();
   let i = 0;
   let j = 0;
   while (i < wanted.length && j < transcript.length) {
-    if (wanted[i] && wanted[i] === transcript[j]!.normalized && dp[i * cols + j] === 1 + dp[(i + 1) * cols + j + 1]!) {
-      matched.set(i, transcript[j]!); i += 1; j += 1;
-    } else if (dp[(i + 1) * cols + j]! >= dp[i * cols + j + 1]!) i += 1;
+    const candidate = candidatesAt(i, j).find((match) => dp[i * cols + j] === 1 + dp[(i + 1) * cols + j + match.consumed]!);
+    if (candidate) {
+      matched.set(i, candidate); i += 1; j += candidate.consumed;
+    } else if (!transcript[j]!.normalized) j += 1;
+    else if (dp[(i + 1) * cols + j]! >= dp[i * cols + j + 1]!) i += 1;
     else j += 1;
   }
   const matchedRatio = matched.size / tokens.length;
