@@ -1,0 +1,945 @@
+{
+  "sourceProjectId": "01M5KZV0QS76NDS5EKMG6106RC",
+  "sourceProjectTitle": "__qa_task_b_mission0",
+  "sourceSceneId": "01M5KZV0SYT2G6MA2HFEQVDSX2",
+  "audioFileId": "01M5KZWRGQACNSF7HB54V8JJJ8",
+  "voiceoverDurationSec": 53.43,
+  "narration": "Hôm nay mình thử tính xem một quán net nhỏ có bao nhiêu máy thì hòa vốn. Giả sử quán có 40 máy, giá thuê 8.000 đồng một giờ. Nếu mỗi máy chỉ có người ngồi khoảng 35% thời gian, thì mỗi ngày quán mở 16 tiếng sẽ có khoảng 224 giờ máy có khách. Nhân với 8.000 đồng, doanh thu một ngày rơi vào khoảng 1,8 triệu đồng. Nghe thì nhiều, nhưng còn tiền điện, tiền mặt bằng và lương nhân viên. Giả sử mỗi máy tốn 0,4 kilô-oát giờ điện mỗi giờ chạy, giá điện 2.500 đồng một số, thì điện cũng ngốn khoảng 640 nghìn đồng mỗi ngày nếu cả 40 máy bật liên tục 16 tiếng. Bộ máy ban đầu có thể lên tới 2 tỷ đồng. Vậy hòa vốn mất bao lâu, và con số nào quyết định tất cả? Nếu tỉ lệ lấp đầy giảm từ 35% xuống 20%, doanh thu mỗi ngày tụt hơn 40%. Đây chỉ là ví dụ giả định để thử giọng đọc và cách đọc số, không phải số liệu thật của bất kỳ quán nào.",
+  "wordTimings": [
+    {
+      "text": "Hôm",
+      "startSec": 0,
+      "endSec": 0.24
+    },
+    {
+      "text": "nay",
+      "startSec": 0.24,
+      "endSec": 0.38
+    },
+    {
+      "text": "mình",
+      "startSec": 0.38,
+      "endSec": 0.54
+    },
+    {
+      "text": "thử",
+      "startSec": 0.54,
+      "endSec": 0.76
+    },
+    {
+      "text": "tính",
+      "startSec": 0.76,
+      "endSec": 0.96
+    },
+    {
+      "text": "xem",
+      "startSec": 0.96,
+      "endSec": 1.22
+    },
+    {
+      "text": "một",
+      "startSec": 1.22,
+      "endSec": 1.42
+    },
+    {
+      "text": "quán",
+      "startSec": 1.42,
+      "endSec": 1.62
+    },
+    {
+      "text": "net",
+      "startSec": 1.62,
+      "endSec": 1.84
+    },
+    {
+      "text": "nhỏ",
+      "startSec": 1.84,
+      "endSec": 2.08
+    },
+    {
+      "text": "có",
+      "startSec": 2.08,
+      "endSec": 2.36
+    },
+    {
+      "text": "bao",
+      "startSec": 2.36,
+      "endSec": 2.54
+    },
+    {
+      "text": "nhiêu",
+      "startSec": 2.54,
+      "endSec": 2.72
+    },
+    {
+      "text": "máy",
+      "startSec": 2.72,
+      "endSec": 2.92
+    },
+    {
+      "text": "thì",
+      "startSec": 2.92,
+      "endSec": 3.06
+    },
+    {
+      "text": "hòa",
+      "startSec": 3.06,
+      "endSec": 3.28
+    },
+    {
+      "text": "vốn.",
+      "startSec": 3.28,
+      "endSec": 3.48
+    },
+    {
+      "text": "Giả",
+      "startSec": 3.96,
+      "endSec": 4.16
+    },
+    {
+      "text": "sử",
+      "startSec": 4.16,
+      "endSec": 4.34
+    },
+    {
+      "text": "quán",
+      "startSec": 4.34,
+      "endSec": 4.6
+    },
+    {
+      "text": "có",
+      "startSec": 4.6,
+      "endSec": 4.8
+    },
+    {
+      "text": "40",
+      "startSec": 4.8,
+      "endSec": 5.1
+    },
+    {
+      "text": "máy,",
+      "startSec": 5.1,
+      "endSec": 5.42
+    },
+    {
+      "text": "giá",
+      "startSec": 5.72,
+      "endSec": 5.88
+    },
+    {
+      "text": "thuê",
+      "startSec": 5.88,
+      "endSec": 6.1
+    },
+    {
+      "text": "8.000",
+      "startSec": 6.1,
+      "endSec": 6.52
+    },
+    {
+      "text": "đồng",
+      "startSec": 6.52,
+      "endSec": 6.72
+    },
+    {
+      "text": "một",
+      "startSec": 6.72,
+      "endSec": 6.88
+    },
+    {
+      "text": "giờ.",
+      "startSec": 6.88,
+      "endSec": 7.04
+    },
+    {
+      "text": "Nếu",
+      "startSec": 7.44,
+      "endSec": 7.88
+    },
+    {
+      "text": "mỗi",
+      "startSec": 7.88,
+      "endSec": 8.06
+    },
+    {
+      "text": "máy",
+      "startSec": 8.06,
+      "endSec": 8.32
+    },
+    {
+      "text": "chỉ",
+      "startSec": 8.32,
+      "endSec": 8.52
+    },
+    {
+      "text": "có",
+      "startSec": 8.52,
+      "endSec": 8.7
+    },
+    {
+      "text": "người",
+      "startSec": 8.7,
+      "endSec": 8.92
+    },
+    {
+      "text": "ngồi",
+      "startSec": 8.92,
+      "endSec": 9.14
+    },
+    {
+      "text": "khoảng",
+      "startSec": 9.14,
+      "endSec": 9.42
+    },
+    {
+      "text": "35%",
+      "startSec": 9.42,
+      "endSec": 9.82
+    },
+    {
+      "text": "thời",
+      "startSec": 10.18,
+      "endSec": 10.48
+    },
+    {
+      "text": "gian,",
+      "startSec": 10.48,
+      "endSec": 10.72
+    },
+    {
+      "text": "thì",
+      "startSec": 10.92,
+      "endSec": 11.2
+    },
+    {
+      "text": "mỗi",
+      "startSec": 11.2,
+      "endSec": 11.4
+    },
+    {
+      "text": "ngày",
+      "startSec": 11.4,
+      "endSec": 11.56
+    },
+    {
+      "text": "quán",
+      "startSec": 11.56,
+      "endSec": 11.86
+    },
+    {
+      "text": "mở",
+      "startSec": 11.86,
+      "endSec": 12.1
+    },
+    {
+      "text": "16",
+      "startSec": 12.1,
+      "endSec": 12.46
+    },
+    {
+      "text": "tiếng",
+      "startSec": 12.46,
+      "endSec": 12.8
+    },
+    {
+      "text": "sẽ",
+      "startSec": 12.8,
+      "endSec": 13.16
+    },
+    {
+      "text": "có",
+      "startSec": 13.16,
+      "endSec": 13.34
+    },
+    {
+      "text": "khoảng",
+      "startSec": 13.34,
+      "endSec": 13.58
+    },
+    {
+      "text": "224",
+      "startSec": 13.58,
+      "endSec": 14.54
+    },
+    {
+      "text": "giờ",
+      "startSec": 14.54,
+      "endSec": 14.72
+    },
+    {
+      "text": "máy",
+      "startSec": 14.72,
+      "endSec": 14.92
+    },
+    {
+      "text": "có",
+      "startSec": 14.92,
+      "endSec": 15.08
+    },
+    {
+      "text": "khách.",
+      "startSec": 15.08,
+      "endSec": 15.3
+    },
+    {
+      "text": "Nhân",
+      "startSec": 15.68,
+      "endSec": 15.84
+    },
+    {
+      "text": "với",
+      "startSec": 15.84,
+      "endSec": 16.02
+    },
+    {
+      "text": "8.000",
+      "startSec": 16.02,
+      "endSec": 16.4
+    },
+    {
+      "text": "đồng,",
+      "startSec": 16.4,
+      "endSec": 16.64
+    },
+    {
+      "text": "doanh",
+      "startSec": 16.98,
+      "endSec": 17.12
+    },
+    {
+      "text": "thu",
+      "startSec": 17.12,
+      "endSec": 17.3
+    },
+    {
+      "text": "một",
+      "startSec": 17.3,
+      "endSec": 17.52
+    },
+    {
+      "text": "ngày",
+      "startSec": 17.52,
+      "endSec": 17.72
+    },
+    {
+      "text": "rơi",
+      "startSec": 17.72,
+      "endSec": 17.98
+    },
+    {
+      "text": "vào",
+      "startSec": 17.98,
+      "endSec": 18.14
+    },
+    {
+      "text": "khoảng",
+      "startSec": 18.14,
+      "endSec": 18.42
+    },
+    {
+      "text": "1,8",
+      "startSec": 18.42,
+      "endSec": 19.08
+    },
+    {
+      "text": "triệu",
+      "startSec": 19.08,
+      "endSec": 19.28
+    },
+    {
+      "text": "đồng.",
+      "startSec": 19.28,
+      "endSec": 19.48
+    },
+    {
+      "text": "Nghe",
+      "startSec": 19.96,
+      "endSec": 20.2
+    },
+    {
+      "text": "thì",
+      "startSec": 20.2,
+      "endSec": 20.34
+    },
+    {
+      "text": "nhiều,",
+      "startSec": 20.34,
+      "endSec": 20.58
+    },
+    {
+      "text": "nhưng",
+      "startSec": 20.84,
+      "endSec": 21.04
+    },
+    {
+      "text": "còn",
+      "startSec": 21.04,
+      "endSec": 21.26
+    },
+    {
+      "text": "tiền",
+      "startSec": 21.26,
+      "endSec": 21.5
+    },
+    {
+      "text": "điện,",
+      "startSec": 21.5,
+      "endSec": 21.72
+    },
+    {
+      "text": "tiền",
+      "startSec": 21.94,
+      "endSec": 22.12
+    },
+    {
+      "text": "mặt",
+      "startSec": 22.12,
+      "endSec": 22.3
+    },
+    {
+      "text": "bằng",
+      "startSec": 22.3,
+      "endSec": 22.54
+    },
+    {
+      "text": "và",
+      "startSec": 22.54,
+      "endSec": 22.72
+    },
+    {
+      "text": "lương",
+      "startSec": 22.72,
+      "endSec": 22.92
+    },
+    {
+      "text": "nhân",
+      "startSec": 22.92,
+      "endSec": 23.06
+    },
+    {
+      "text": "viên.",
+      "startSec": 23.06,
+      "endSec": 23.32
+    },
+    {
+      "text": "Giả",
+      "startSec": 23.32,
+      "endSec": 24.1
+    },
+    {
+      "text": "sử",
+      "startSec": 24.1,
+      "endSec": 24.32
+    },
+    {
+      "text": "mỗi",
+      "startSec": 24.32,
+      "endSec": 24.54
+    },
+    {
+      "text": "máy",
+      "startSec": 24.54,
+      "endSec": 24.72
+    },
+    {
+      "text": "tốn",
+      "startSec": 24.72,
+      "endSec": 24.98
+    },
+    {
+      "text": "0,4",
+      "startSec": 24.98,
+      "endSec": 25.68
+    },
+    {
+      "text": "kilô-oát",
+      "startSec": 25.68,
+      "endSec": 26.16
+    },
+    {
+      "text": "giờ",
+      "startSec": 26.16,
+      "endSec": 26.42
+    },
+    {
+      "text": "điện",
+      "startSec": 26.42,
+      "endSec": 26.64
+    },
+    {
+      "text": "mỗi",
+      "startSec": 26.64,
+      "endSec": 26.9
+    },
+    {
+      "text": "giờ",
+      "startSec": 26.9,
+      "endSec": 27.04
+    },
+    {
+      "text": "chạy,",
+      "startSec": 27.04,
+      "endSec": 27.34
+    },
+    {
+      "text": "giá",
+      "startSec": 27.7,
+      "endSec": 27.9
+    },
+    {
+      "text": "điện",
+      "startSec": 27.9,
+      "endSec": 28.12
+    },
+    {
+      "text": "2.500",
+      "startSec": 28.12,
+      "endSec": 28.82
+    },
+    {
+      "text": "đồng",
+      "startSec": 28.82,
+      "endSec": 29.14
+    },
+    {
+      "text": "một",
+      "startSec": 29.14,
+      "endSec": 29.3
+    },
+    {
+      "text": "số,",
+      "startSec": 29.3,
+      "endSec": 29.52
+    },
+    {
+      "text": "thì",
+      "startSec": 29.94,
+      "endSec": 30.04
+    },
+    {
+      "text": "điện",
+      "startSec": 30.04,
+      "endSec": 30.28
+    },
+    {
+      "text": "cũng",
+      "startSec": 30.28,
+      "endSec": 30.48
+    },
+    {
+      "text": "ngốn",
+      "startSec": 30.48,
+      "endSec": 30.7
+    },
+    {
+      "text": "khoảng",
+      "startSec": 30.7,
+      "endSec": 30.96
+    },
+    {
+      "text": "640",
+      "startSec": 30.96,
+      "endSec": 31.64
+    },
+    {
+      "text": "nghìn",
+      "startSec": 31.64,
+      "endSec": 31.82
+    },
+    {
+      "text": "đồng",
+      "startSec": 31.82,
+      "endSec": 32.06
+    },
+    {
+      "text": "mỗi",
+      "startSec": 32.06,
+      "endSec": 32.24
+    },
+    {
+      "text": "ngày",
+      "startSec": 32.24,
+      "endSec": 32.44
+    },
+    {
+      "text": "nếu",
+      "startSec": 32.44,
+      "endSec": 32.92
+    },
+    {
+      "text": "cả",
+      "startSec": 32.92,
+      "endSec": 33.1
+    },
+    {
+      "text": "40",
+      "startSec": 33.1,
+      "endSec": 33.36
+    },
+    {
+      "text": "máy",
+      "startSec": 33.36,
+      "endSec": 33.6
+    },
+    {
+      "text": "bật",
+      "startSec": 33.6,
+      "endSec": 33.78
+    },
+    {
+      "text": "liên",
+      "startSec": 33.78,
+      "endSec": 34.08
+    },
+    {
+      "text": "tục",
+      "startSec": 34.08,
+      "endSec": 34.24
+    },
+    {
+      "text": "16",
+      "startSec": 34.24,
+      "endSec": 34.52
+    },
+    {
+      "text": "tiếng.",
+      "startSec": 34.52,
+      "endSec": 34.86
+    },
+    {
+      "text": "Bộ",
+      "startSec": 35.2,
+      "endSec": 35.56
+    },
+    {
+      "text": "máy",
+      "startSec": 35.56,
+      "endSec": 35.74
+    },
+    {
+      "text": "ban",
+      "startSec": 35.74,
+      "endSec": 35.88
+    },
+    {
+      "text": "đầu",
+      "startSec": 35.88,
+      "endSec": 36.06
+    },
+    {
+      "text": "có",
+      "startSec": 36.06,
+      "endSec": 36.28
+    },
+    {
+      "text": "thể",
+      "startSec": 36.28,
+      "endSec": 36.42
+    },
+    {
+      "text": "lên",
+      "startSec": 36.42,
+      "endSec": 36.6
+    },
+    {
+      "text": "tới",
+      "startSec": 36.6,
+      "endSec": 36.86
+    },
+    {
+      "text": "2",
+      "startSec": 36.86,
+      "endSec": 37.12
+    },
+    {
+      "text": "tỷ",
+      "startSec": 37.12,
+      "endSec": 37.3
+    },
+    {
+      "text": "đồng.",
+      "startSec": 37.3,
+      "endSec": 37.52
+    },
+    {
+      "text": "Vậy",
+      "startSec": 37.74,
+      "endSec": 38.18
+    },
+    {
+      "text": "hòa",
+      "startSec": 38.18,
+      "endSec": 38.44
+    },
+    {
+      "text": "vốn",
+      "startSec": 38.44,
+      "endSec": 38.6
+    },
+    {
+      "text": "mất",
+      "startSec": 38.6,
+      "endSec": 38.82
+    },
+    {
+      "text": "bao",
+      "startSec": 38.82,
+      "endSec": 39
+    },
+    {
+      "text": "lâu,",
+      "startSec": 39,
+      "endSec": 39.24
+    },
+    {
+      "text": "và",
+      "startSec": 39.24,
+      "endSec": 39.66
+    },
+    {
+      "text": "con",
+      "startSec": 39.66,
+      "endSec": 39.88
+    },
+    {
+      "text": "số",
+      "startSec": 39.88,
+      "endSec": 40.04
+    },
+    {
+      "text": "nào",
+      "startSec": 40.04,
+      "endSec": 40.22
+    },
+    {
+      "text": "quyết",
+      "startSec": 40.22,
+      "endSec": 40.46
+    },
+    {
+      "text": "định",
+      "startSec": 40.46,
+      "endSec": 40.58
+    },
+    {
+      "text": "tất",
+      "startSec": 40.58,
+      "endSec": 40.78
+    },
+    {
+      "text": "cả?",
+      "startSec": 40.78,
+      "endSec": 40.94
+    },
+    {
+      "text": "Nếu",
+      "startSec": 41.36,
+      "endSec": 41.68
+    },
+    {
+      "text": "tỉ",
+      "startSec": 41.68,
+      "endSec": 41.86
+    },
+    {
+      "text": "lệ",
+      "startSec": 41.86,
+      "endSec": 42.04
+    },
+    {
+      "text": "lấp",
+      "startSec": 42.04,
+      "endSec": 42.24
+    },
+    {
+      "text": "đầy",
+      "startSec": 42.24,
+      "endSec": 42.44
+    },
+    {
+      "text": "giảm",
+      "startSec": 42.44,
+      "endSec": 42.7
+    },
+    {
+      "text": "từ",
+      "startSec": 42.7,
+      "endSec": 42.88
+    },
+    {
+      "text": "35%",
+      "startSec": 42.88,
+      "endSec": 43.3
+    },
+    {
+      "text": "xuống",
+      "startSec": 43.6,
+      "endSec": 44.02
+    },
+    {
+      "text": "20%,",
+      "startSec": 44.02,
+      "endSec": 44.88
+    },
+    {
+      "text": "doanh",
+      "startSec": 44.88,
+      "endSec": 45.26
+    },
+    {
+      "text": "thu",
+      "startSec": 45.26,
+      "endSec": 45.42
+    },
+    {
+      "text": "mỗi",
+      "startSec": 45.42,
+      "endSec": 45.68
+    },
+    {
+      "text": "ngày",
+      "startSec": 45.68,
+      "endSec": 45.86
+    },
+    {
+      "text": "tụt",
+      "startSec": 45.86,
+      "endSec": 46.18
+    },
+    {
+      "text": "hơn",
+      "startSec": 46.18,
+      "endSec": 46.36
+    },
+    {
+      "text": "40%.",
+      "startSec": 46.36,
+      "endSec": 47.16
+    },
+    {
+      "text": "Đây",
+      "startSec": 47.16,
+      "endSec": 47.82
+    },
+    {
+      "text": "chỉ",
+      "startSec": 47.82,
+      "endSec": 48
+    },
+    {
+      "text": "là",
+      "startSec": 48,
+      "endSec": 48.16
+    },
+    {
+      "text": "ví",
+      "startSec": 48.16,
+      "endSec": 48.32
+    },
+    {
+      "text": "dụ",
+      "startSec": 48.32,
+      "endSec": 48.54
+    },
+    {
+      "text": "giả",
+      "startSec": 48.54,
+      "endSec": 48.76
+    },
+    {
+      "text": "định",
+      "startSec": 48.76,
+      "endSec": 48.94
+    },
+    {
+      "text": "để",
+      "startSec": 48.94,
+      "endSec": 49.1
+    },
+    {
+      "text": "thử",
+      "startSec": 49.1,
+      "endSec": 49.34
+    },
+    {
+      "text": "giọng",
+      "startSec": 49.34,
+      "endSec": 49.56
+    },
+    {
+      "text": "đọc",
+      "startSec": 49.56,
+      "endSec": 49.78
+    },
+    {
+      "text": "và",
+      "startSec": 49.78,
+      "endSec": 49.98
+    },
+    {
+      "text": "cách",
+      "startSec": 49.98,
+      "endSec": 50.18
+    },
+    {
+      "text": "đọc",
+      "startSec": 50.18,
+      "endSec": 50.4
+    },
+    {
+      "text": "số,",
+      "startSec": 50.4,
+      "endSec": 50.66
+    },
+    {
+      "text": "không",
+      "startSec": 50.84,
+      "endSec": 51.06
+    },
+    {
+      "text": "phải",
+      "startSec": 51.06,
+      "endSec": 51.28
+    },
+    {
+      "text": "số",
+      "startSec": 51.28,
+      "endSec": 51.48
+    },
+    {
+      "text": "liệu",
+      "startSec": 51.48,
+      "endSec": 51.68
+    },
+    {
+      "text": "thật",
+      "startSec": 51.68,
+      "endSec": 51.92
+    },
+    {
+      "text": "của",
+      "startSec": 51.92,
+      "endSec": 52.18
+    },
+    {
+      "text": "bất",
+      "startSec": 52.18,
+      "endSec": 52.4
+    },
+    {
+      "text": "kỳ",
+      "startSec": 52.4,
+      "endSec": 52.58
+    },
+    {
+      "text": "quán",
+      "startSec": 52.58,
+      "endSec": 52.8
+    },
+    {
+      "text": "nào.",
+      "startSec": 52.8,
+      "endSec": 53.02
+    }
+  ]
+}

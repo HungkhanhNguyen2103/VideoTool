@@ -1,0 +1,21 @@
+# Style spike asset records
+
+Internal test output only. No asset in this folder is cleared for publication unless its row says so.
+Retrieved/copied: 2026-10-23.
+
+| File or rendered layer | Source / generator | License or terms | Author | Retrieved | Attribution | Status |
+|---|---|---|---|---|---|---|
+| `assets/audio/voiceover-aligned-source.wav` | Local QA project `__qa_task_b_mission0`, audio `01M5KZWRGQACNSF7HB54V8JJJ8` | Local project test recording; no external redistribution terms recorded | VieNeu TTS; operator Hung | 2026-10-23 | Not specified | Internal QA input only |
+| `assets/audio/voiceover-clip.wav` | Trimmed copy of the aligned QA WAV at the stored `16 tiếng.` word end (34.86s); PCM format preserved | Same as source recording | Derived in this spike | 2026-10-23 | Not specified | Internal QA input only |
+| `assets/photos/photo_candidate-c_gaming-cafe.png` | Hung-provided placeholder in `docs/business-explainer-review/photos/`; source URL unknown | License and terms unknown | Unknown | 2026-10-23 | Unknown | PLACEHOLDER - NO RIGHTS, internal draft only; identifiable adult faces; not for public use |
+| `assets/stickers/sticker_gaming-pc.png` | Hung-provided local PNG in `docs/business-explainer-review/stickers/`; AI generated | Generator and commercial-use terms unknown | Hung provided; generator unknown | 2026-10-23 | Unknown | PLACEHOLDER - NO RIGHTS, internal draft only |
+| `assets/stickers/sticker_hourglass.png` | Hung-provided local PNG in `docs/business-explainer-review/stickers/`; AI generated | Generator and commercial-use terms unknown | Hung provided; generator unknown | 2026-10-23 | Unknown | PLACEHOLDER - NO RIGHTS, internal draft only |
+| `assets/stickers/sticker_money-bag.png` | Hung-provided local PNG in `docs/business-explainer-review/stickers/`; AI generated | Generator and commercial-use terms unknown | Hung provided; generator unknown | 2026-10-23 | Unknown | PLACEHOLDER - NO RIGHTS, internal draft only |
+| `assets/stickers/sticker_price-tag.png` | Hung-provided local PNG in `docs/business-explainer-review/stickers/`; AI generated | Generator and commercial-use terms unknown | Hung provided; generator unknown | 2026-10-23 | Unknown | PLACEHOLDER - NO RIGHTS, internal draft only |
+| `assets/mascot/rua-so_pointing.png` | Original Rua So pose copied from `docs/business-explainer-review/mascot/rua-so/` | Internal spike clearance per decision D8; generator commercial terms not recorded | Hung selected the original character; image creator unknown | 2026-10-23 | Unknown | CLEARED for this internal spike per D8; reverse-image and generator-term checks remain pending |
+| `assets/mascot/rua-so_thinking.png` | Original Rua So pose copied from `docs/business-explainer-review/mascot/rua-so/` | Internal spike clearance per decision D8; generator commercial terms not recorded | Hung selected the original character; image creator unknown | 2026-10-23 | Unknown | CLEARED for this internal spike per D8; reverse-image and generator-term checks remain pending |
+| `assets/mascot/rua-so_idea.png` | Original Rua So pose copied from `docs/business-explainer-review/mascot/rua-so/` | Internal spike clearance per decision D8; generator commercial terms not recorded | Hung selected the original character; image creator unknown | 2026-10-23 | Unknown | CLEARED for this internal spike per D8; reverse-image and generator-term checks remain pending |
+| `assets/fonts/BeVietnamPro-Bold.ttf` and `assets/fonts/OFL.txt` | Existing local project font copied from `src/remotion/fonts/` | SIL Open Font License 1.1; license text included | Be Vietnam Pro Project Authors | 2026-10-23 | No attribution required by included OFL | CLEARED under included license |
+| Paper SVG, paper grain CSS, chart bars, labels, caption boxes, and internal draft tag | Drawn in this spike's React/SVG/CSS code; no source image | Original project code | VideoTool project | 2026-10-23 | No | PLACEHOLDER artwork, internal draft only |
+
+The photo is visibly overlaid with `NHAP NOI BO` in every rendered frame. It is a temporary internal placeholder because its source, author and license are unknown, and identifiable adult faces appear in it; it is not for public use. The video also carries the same internal-only tag because the sticker rights terms are not recorded.
