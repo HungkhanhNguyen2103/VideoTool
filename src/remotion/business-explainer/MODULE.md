@@ -31,6 +31,8 @@ Rights status is conservative: any status cell containing `PLACEHOLDER` is a pla
 
 The renderer stages the run's referenced assets and audio in a temporary public directory. It also stages the shared Be Vietnam Pro font and its OFL text. Word timings are embedded in Remotion input props; the rights markdown is validated locally and is not staged. The temporary directory is removed when the command ends.
 
+Business word captions stay on one line and use the same estimated width as the caption layout after mascot-safe padding. The font size stays fixed; grouping creates shorter captions as available width shrinks. Every aligned word is retained in order. A word wider than the line is shown alone and flagged in the caption result and `data-over-wide` attribute.
+
 ## Studio voice bridge
 
 Export a project's active scene voiceovers into the run folder before authoring `scenes.json`:
