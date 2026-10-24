@@ -4,6 +4,7 @@ import { poseSwitchFrame } from '../helpers/pose-cue';
 import { PaperBackground } from '../layers/PaperBackground';
 import { MascotPose } from '../layers/MascotPose';
 import type { MascotPoseName } from '../layers/MascotPose';
+import { NumberCueCard } from '../layers/NumberCueCard';
 import { WordCaption } from '../layers/WordCaption';
 
 export function CaptionFocusScene({ words, sceneStartFrame }: { words: ReadonlyArray<TimedWord>; sceneStartFrame: number }) {
@@ -22,9 +23,10 @@ export function CaptionFocusScene({ words, sceneStartFrame }: { words: ReadonlyA
       <div style={{ position: 'absolute', top: 424, left: 150, color: '#6d6559', fontFamily: 'Be Vietnam Pro', fontSize: 56, letterSpacing: 2 }}>
         SỐ GIẢ ĐỊNH · MINH HỌA
       </div>
-      <div style={{ position: 'absolute', top: 520, left: 150, color: '#6d6559', fontFamily: 'Be Vietnam Pro', fontSize: 56, lineHeight: 1.2, letterSpacing: 1.8 }}>
-        THỬ NGHE CON SỐ · 640 NGHÌN / NGÀY
+      <div style={{ position: 'absolute', top: 520, left: 150, color: '#6d6559', fontFamily: 'Be Vietnam Pro', fontSize: 48, lineHeight: 1.2, letterSpacing: 1.8 }}>
+        THỬ NGHE CON SỐ · GIỮ ĐÚNG BỐI CẢNH
       </div>
+      <NumberCueCard words={words} sceneStartFrame={sceneStartFrame} token="640" label="TIỀN ĐIỆN / NGÀY" value="640 NGHÌN" detail="đồng · theo ví dụ minh họa" />
       <MascotPose pose={pose} align="right" width={395} />
       <WordCaption words={words} frameOffset={sceneStartFrame} safeRightPx={420} />
     </AbsoluteFill>

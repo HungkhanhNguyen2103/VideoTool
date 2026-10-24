@@ -21,9 +21,19 @@ describe('caption timing helpers', () => {
     expect(captionAtFrame(words, captionStartFrame(0.34, 30), 30)).toEqual({ words, activeIndex: 2 });
   });
 
-  it('leaves pauses without an active caption', () => {
+  it('holds the previous word through pauses shorter than half a second', () => {
     const paused = [{ text: 'một', startSec: 0.2, endSec: 0.4 }, { text: 'hai', startSec: 0.8, endSec: 1 }];
-    expect(captionAtFrame(paused, 18, 30)).toBeNull();
+    expect(captionAtFrame(paused, 18, 30)).toEqual({ words: paused, activeIndex: 0 });
+  });
+
+  it('clears a caption once the silence reaches half a second', () => {
+    const paused = [{ text: 'một', startSec: 0.2, endSec: 0.4 }, { text: 'hai', startSec: 1, endSec: 1.2 }];
+    expect(captionAtFrame(paused, 27, 30)).toBeNull();
+  });
+
+  it('holds a sentence caption over a short pause before the next sentence', () => {
+    const paused = [{ text: 'xong.', startSec: 0, endSec: 0.3 }, { text: 'Sau', startSec: 0.7, endSec: 0.9 }];
+    expect(captionAtFrame(paused, 15, 30)).toEqual({ words: [paused[0]], activeIndex: 0 });
   });
 
   it('splits caption groups at sentence stops and the character limit', () => {

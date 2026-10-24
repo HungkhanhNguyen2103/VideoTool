@@ -17,7 +17,7 @@ function endsSentence(text: string): boolean {
   return /[.!?…]$/u.test(text);
 }
 
-export function groupCaptionWords(words: ReadonlyArray<TimedWord>, maxCharacters = 27): TimedWord[][] {
+export function groupCaptionWords(words: ReadonlyArray<TimedWord>, maxCharacters = 40): TimedWord[][] {
   const groups: TimedWord[][] = [];
   let current: TimedWord[] = [];
   let currentCharacters = 0;
@@ -47,20 +47,32 @@ export function captionAtFrame(
   words: ReadonlyArray<TimedWord>,
   frame: number,
   fps: number,
-  maxCharacters = 27,
+  maxCharacters = 40,
+  holdDurationSec = 0.5,
 ): CaptionAtFrame | null {
   const activeWordIndex = words.findIndex((word) => {
     const startFrame = captionStartFrame(word.startSec, fps);
     const endFrame = Math.max(startFrame + 1, captionStartFrame(word.endSec, fps));
     return frame >= startFrame && frame < endFrame;
   });
-  if (activeWordIndex < 0) return null;
+  let targetWordIndex = activeWordIndex;
+  if (targetWordIndex < 0) {
+    for (let index = 0; index < words.length; index += 1) {
+      const word = words[index]!;
+      const endFrame = Math.max(captionStartFrame(word.startSec, fps) + 1, captionStartFrame(word.endSec, fps));
+      if (frame >= endFrame) targetWordIndex = index;
+      else break;
+    }
+    const previousWord = words[targetWordIndex];
+    const pauseSec = previousWord ? frame / fps - previousWord.endSec : Number.POSITIVE_INFINITY;
+    if (pauseSec < 0 || pauseSec >= holdDurationSec) return null;
+  }
 
   let firstWordIndex = 0;
   for (const group of groupCaptionWords(words, maxCharacters)) {
     const lastWordIndex = firstWordIndex + group.length;
-    if (activeWordIndex < lastWordIndex) {
-      return { words: group, activeIndex: activeWordIndex - firstWordIndex };
+    if (targetWordIndex < lastWordIndex) {
+      return { words: group, activeIndex: targetWordIndex - firstWordIndex };
     }
     firstWordIndex = lastWordIndex;
   }

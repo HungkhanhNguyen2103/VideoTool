@@ -6,10 +6,10 @@ import { bundle } from '@remotion/bundler';
 import { renderMedia, selectComposition } from '@remotion/renderer';
 import { SCENE_FRAMES, STYLE_SPIKE_DURATION_FRAMES } from './data/scene-plan';
 
-const outputDir = path.resolve('data/files/.verification/phase-1b');
-const outputLocation = path.join(outputDir, 'style-spike.mp4');
+const outputDir = path.resolve(process.env.STYLE_SPIKE_OUTPUT_DIR ?? 'data/files/.verification/phase-1b');
+const outputLocation = path.join(outputDir, process.env.STYLE_SPIKE_FILE_NAME ?? 'style-spike.mp4');
 const PUBLIC_ASSETS = [
-  'assets/audio/voiceover-clip.wav',
+  'assets/audio/voiceover-v2.wav',
   'assets/fonts/BeVietnamPro-Bold.ttf',
   'assets/photos/photo_candidate-c_gaming-cafe.png',
   'assets/mascot/rua-so_pointing.png',

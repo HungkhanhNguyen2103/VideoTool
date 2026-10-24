@@ -5,10 +5,8 @@ import { StickerRow, type StickerItem } from '../layers/StickerRow';
 import { WordCaption } from '../layers/WordCaption';
 
 const STICKERS: StickerItem[] = [
-  { file: 'assets/stickers/sticker_gaming-pc.png', label: '40 MÁY', accent: '#ffd56b' },
-  { file: 'assets/stickers/sticker_hourglass.png', label: '16 GIỜ / NGÀY', accent: '#a8d9ca' },
-  { file: 'assets/stickers/sticker_money-bag.png', label: '35% LẤP ĐẦY', accent: '#f3a28c' },
-  { file: 'assets/stickers/sticker_price-tag.png', label: 'GIÁ THUÊ', tagText: '8.000₫ / GIỜ', accent: '#f8d17c' },
+  { file: 'assets/stickers/sticker_gaming-pc.png', label: '40 MÁY', accent: '#ffd56b', labelRevealToken: '40' },
+  { file: 'assets/stickers/sticker_price-tag.png', label: 'GIÁ THUÊ', tagText: '8.000₫ / GIỜ', accent: '#f8d17c', tagRevealToken: '8.000' },
 ];
 
 export function StickerScene({ words, sceneStartFrame }: { words: ReadonlyArray<TimedWord>; sceneStartFrame: number }) {
@@ -21,7 +19,7 @@ export function StickerScene({ words, sceneStartFrame }: { words: ReadonlyArray<
       <div style={{ position: 'absolute', top: 144, left: 0, right: 0, color: '#6c665c', fontFamily: 'Be Vietnam Pro', fontSize: 56, lineHeight: 1.1, textAlign: 'center', letterSpacing: 3 }}>
         SỐ GIẢ ĐỊNH · MINH HỌA
       </div>
-      <StickerRow items={STICKERS} />
+      <StickerRow items={STICKERS} words={words} sceneStartFrame={sceneStartFrame} />
       <WordCaption words={words} frameOffset={sceneStartFrame} />
     </AbsoluteFill>
   );

@@ -35,7 +35,7 @@ function StyleSpikeComposition() {
   return (
     <AbsoluteFill style={{ backgroundColor: '#eeeae0', fontFamily: 'Be Vietnam Pro', fontWeight: 700 }}>
       <CompositionStyles />
-      <Audio src={staticFile('assets/audio/voiceover-clip.wav')} />
+      <Audio src={staticFile('assets/audio/voiceover-v2.wav')} />
       {SCENE_FRAMES.map((scene) => {
         const Scene = SCENE_COMPONENTS[scene.id];
         return (
