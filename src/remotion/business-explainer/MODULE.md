@@ -31,6 +31,20 @@ Rights status is conservative: any status cell containing `PLACEHOLDER` is a pla
 
 The renderer stages the run's referenced assets and audio in a temporary public directory. It also stages the shared Be Vietnam Pro font and its OFL text. Word timings are embedded in Remotion input props; the rights markdown is validated locally and is not staged. The temporary directory is removed when the command ends.
 
+## Studio voice bridge
+
+Export a project's active scene voiceovers into the run folder before authoring `scenes.json`:
+
+```powershell
+npx tsx src/remotion/business-explainer/export-run-voice.ts --project 'PROJECT_ID' --run-dir 'RUN_FOLDER_PATH'
+```
+
+The command reads the project and its project-owned file list through the read-only API. The API defaults to `http://127.0.0.1:3000`; use `--api-base 'http://127.0.0.1:3000'` when the server uses another address. It preserves project scene order, skips inactive scenes while listing their IDs in `voice/scene-offsets.json`, and refuses active scenes with missing or stale voiceover/alignment data. Voiceover WAVs must be mono 16-bit PCM at 48,000 Hz. It concatenates their PCM samples directly, without adding inter-scene silence or remastering audio. Word offsets use the cumulative sample count; an alignment end up to 0.05 seconds beyond its source WAV is retained unchanged and reported, while a larger overshoot refuses the export.
+
+The output files are `voice/voiceover.wav`, `voice/word-timings.json`, and `voice/scene-offsets.json`. All project, timing, file, WAV, and seam validations finish before any output is written. The files are staged under temporary names in `voice/` and then renamed into place; a refusal leaves an existing `voice/` folder untouched. A successful run replaces earlier versions of those three output files and preserves unrelated files in the folder. The CLI writes timestamped progress lines and a final duration, exported scene count, word count, and largest PCM seam step. Exit codes are `0` for success, `2` for input refusal, and `1` for other failures. Audio buffers are held in memory while concatenating, so memory use scales with the total voiceover size.
+
+The bridge is standalone and does not initialize or write to the server database. Its only production import from outside `src/remotion` is `isVoiceoverFresh` from `src/contracts/voiceover`, which keeps freshness rules aligned with Studio.
+
 ## Outputs and exit codes
 
 On success the default output is:
