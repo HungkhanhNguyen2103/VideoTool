@@ -3,7 +3,32 @@ import { stickerLayout } from '../helpers/sticker-layout';
 import { isStickerNumberRevealed } from '../helpers/sticker-reveal';
 import type { TimedWord } from '../helpers/caption-timing';
 
-export type StickerItem = { file: string; label: string; tagText?: string; accent: string; labelRevealToken?: string; tagRevealToken?: string };
+export type StickerItem = {
+  file: string;
+  label: string;
+  tagText?: string;
+  accent: string;
+  labelRevealToken?: string;
+  tagRevealToken?: string;
+  labelRevealFrame?: number;
+  tagRevealFrame?: number;
+};
+
+export function stickerItemKey(item: StickerItem, index: number): string {
+  return `${item.file}:${index}`;
+}
+
+export function stickerRevealIsVisible(
+  frame: number,
+  revealFrame: number | undefined,
+  words: ReadonlyArray<TimedWord>,
+  token: string | undefined,
+  fps: number,
+  sceneStartFrame: number,
+): boolean {
+  if (revealFrame !== undefined) return frame >= revealFrame;
+  return !token || isStickerNumberRevealed(words, token, frame, fps, sceneStartFrame);
+}
 
 export function StickerRow({ items, words, sceneStartFrame }: { items: ReadonlyArray<StickerItem>; words: ReadonlyArray<TimedWord>; sceneStartFrame: number }) {
   const frame = useCurrentFrame();
@@ -16,11 +41,11 @@ export function StickerRow({ items, words, sceneStartFrame }: { items: ReadonlyA
         const idleFrame = Math.max(0, frame - index * 7);
         const bob = Math.sin(idleFrame / 25) * 7;
         const slot = slots[index]!;
-        const labelVisible = !item.labelRevealToken || isStickerNumberRevealed(words, item.labelRevealToken, frame, fps, sceneStartFrame);
-        const tagVisible = !item.tagRevealToken || isStickerNumberRevealed(words, item.tagRevealToken, frame, fps, sceneStartFrame);
+        const labelVisible = stickerRevealIsVisible(frame, item.labelRevealFrame, words, item.labelRevealToken, fps, sceneStartFrame);
+        const tagVisible = stickerRevealIsVisible(frame, item.tagRevealFrame, words, item.tagRevealToken, fps, sceneStartFrame);
         return (
           <div
-            key={item.file}
+            key={stickerItemKey(item, index)}
             style={{
               position: 'absolute',
               top: 0,

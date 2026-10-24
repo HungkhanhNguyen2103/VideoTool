@@ -1,0 +1,47 @@
+# Business Explainer Remotion renderer
+
+This standalone Remotion entry renders a production-pack run folder from `04-pack/scenes.json`. It does not use or change the production server renderer.
+
+## Inputs
+
+Run the command from the repository root:
+
+```powershell
+npx tsx src/remotion/business-explainer/render-from-run.ts --run-dir 'RUN_FOLDER_PATH' --draft
+```
+
+Use exactly one of `--draft` or `--final`. The run folder contains:
+
+- `04-pack/scenes.json` and the rights markdown file named by its `rights` field (normally `04-pack/assets-rights.md`)
+- the `voice/word-timings.json` and `voice/voiceover.wav` paths named in `inputs`
+- an `assets/` directory containing every asset referenced by a scene
+- each referenced asset's row in the rights markdown; mascot poses are recorded as `mascot/rua-so_<pose>.png`
+
+Scene asset paths are relative to `assets/`. They must stay inside the run folder. The validator rejects malformed scene data, duplicate IDs, unknown or missing cue words, invalid cue offsets, non-increasing scene starts, unapproved mascot poses, missing asset files, and missing rights rows. Word cues are NFC-normalized and matched case-insensitively using Vietnamese lowercase; punctuation is removed except `%`. Occurrence defaults to 1 and offset defaults to -0.2 seconds. The audio duration is probed from the WAV; Remotion `calculateMetadata` converts that duration to frames at the scene document's frame rate.
+
+Element cues must also land inside their owning scene's `[start, next start)` interval; the first scene must begin at frame zero. Punctuation-normalized matches whose authored cue differs from the aligned token are retained and called out in the render report warnings. Aligner-specific fields on each word-timing row are accepted and preserved. Photo chips use a fixed 106 px vertical step from 108 px at the current 1080 px composition height; keep the authored chip count to six or fewer so the stack stays clear of the lower caption area, and split longer sequences across scenes.
+
+Rights status is conservative: any status cell containing `PLACEHOLDER` is a placeholder, only a cell beginning with the uppercase word `CLEARED` is cleared, and every other or blank status is uncleared. Final rendering refuses uncleared and placeholder rows.
+
+## Draft and final modes
+
+- `--draft` permits `PLACEHOLDER` rights rows and burns `NHAP NOI BO` into every frame.
+- `--final` requires every referenced image and mascot pose to have a `CLEARED` rights row. A missing, placeholder, or otherwise uncleared row refuses before the renderer writes an MP4.
+- `--out <path>` overrides the MP4 path. A relative override is resolved from the current working directory.
+
+The renderer stages the run's referenced assets and audio in a temporary public directory. It also stages the shared Be Vietnam Pro font and its OFL text. Word timings are embedded in Remotion input props; the rights markdown is validated locally and is not staged. The temporary directory is removed when the command ends.
+
+## Outputs and exit codes
+
+On success the default output is:
+
+- `<run-folder>/render/business-explainer.mp4`
+- `<run-folder>/render/render-report.json`
+
+The JSON report includes every scene and element cue (element ID, word, occurrence, word start, appearance time, offset, and in-window result), the longest gap between scene starts and explicit element cue appearances, wall-clock and render times, peak Node RSS and system-used memory in bytes, the output path, and an ffprobe summary. Caption word changes are excluded from the no-change gap because captions update on each aligned word. `--out` changes only the MP4 location; the report remains in the run folder.
+
+Exit codes: `0` render and report completed; `1` other runtime/render error; `2` argument or input validation error; `3` final-render rights refusal. An existing output file is never removed on refusal.
+
+## Scene types
+
+Version 1 supports only `sticker-row`, `photo`, `number-card`, and `focus`, as defined in `scenes-json-spec.md`. Adding a scene type requires a separately approved task that updates the Zod schema, cue traversal/reporting, asset validation/staging, composition scene renderer, tests, and this module guide. Do not add a new type by editing a production run.

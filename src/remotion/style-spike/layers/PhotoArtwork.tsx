@@ -3,18 +3,26 @@ import { SCENE_FRAMES, STYLE_SPIKE_FPS } from '../data/scene-plan';
 
 const PHOTO_SCENE = SCENE_FRAMES.find((scene) => scene.id === 'photo')!;
 const PHOTO_MOTION_DURATION_FRAMES = Math.ceil((PHOTO_SCENE.endSec - PHOTO_SCENE.startSec) * STYLE_SPIKE_FPS);
+const DEFAULT_PHOTO_ASSET = 'assets/photos/photo_candidate-c_gaming-cafe.png';
 
-export function PhotoArtwork() {
+export function photoZoomScale(frame: number, durationFrames: number): number {
+  const progress = Math.min(1, frame / durationFrames);
+  return 1.035 + progress * 0.055;
+}
+
+export function PhotoArtwork({ asset = DEFAULT_PHOTO_ASSET, motionDurationSec }: { asset?: string; motionDurationSec?: number }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const durationFrames = PHOTO_MOTION_DURATION_FRAMES * fps / STYLE_SPIKE_FPS;
+  const durationFrames = motionDurationSec === undefined
+    ? PHOTO_MOTION_DURATION_FRAMES * fps / STYLE_SPIKE_FPS
+    : motionDurationSec * fps;
   const progress = Math.min(1, frame / durationFrames);
-  const scale = 1.035 + progress * 0.055;
+  const scale = photoZoomScale(frame, durationFrames);
 
   return (
     <AbsoluteFill style={{ overflow: 'hidden', backgroundColor: '#152433' }}>
       <Img
-        src={staticFile('assets/photos/photo_candidate-c_gaming-cafe.png')}
+        src={staticFile(asset)}
         style={{
           width: '100%',
           height: '100%',
