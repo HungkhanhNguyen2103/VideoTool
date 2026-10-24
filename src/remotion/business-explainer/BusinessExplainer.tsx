@@ -74,7 +74,7 @@ function loadBusinessExplainerFont(): Promise<void> {
 }
 
 function SceneCaption({ scene, words, safeRightPx = 0 }: { scene: ResolvedScene; words: ReadonlyArray<TimedWord>; safeRightPx?: number }) {
-  return <WordCaption words={words} frameOffset={scene.startFrame} safeRightPx={safeRightPx} />;
+  return <WordCaption words={words} frameOffset={scene.startFrame} safeRightPx={safeRightPx} maxLines={1} />;
 }
 
 function StickerRowScene({ scene, words }: { scene: ResolvedScene; words: ReadonlyArray<TimedWord> }) {
