@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
 import { bundle } from '@remotion/bundler';
 import { renderMedia, selectComposition } from '@remotion/renderer';
+import type { RenderMediaOptions } from '@remotion/renderer';
 import type { LoadedRunFolder } from './run-folder';
 import { loadRunFolder } from './run-folder';
 import { CliArgumentError, parseRenderArgs, type RenderCliOptions } from './cli';
@@ -13,6 +14,7 @@ import { RightsRefusalError } from './rights';
 import { buildRenderReport, type FfprobeSummary } from './render-report';
 import { ScenesValidationError } from './validation';
 import type { BusinessExplainerProps } from './BusinessExplainer';
+import { REMOTION_CHROMIUM_OPTIONS } from '../remotion-options';
 
 const MODULE_DIRECTORY = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(MODULE_DIRECTORY, '../../..');
@@ -38,6 +40,9 @@ export type RenderDependencies = {
   bundle?: typeof bundle;
   selectComposition?: typeof selectComposition;
   renderMedia?: typeof renderMedia;
+  renderMediaOptions?: Partial<Pick<RenderMediaOptions, 'crf' | 'videoBitrate' | 'hardwareAcceleration' | 'logLevel'>>;
+  writeLog?: (line: string) => void;
+  now?: () => number;
 };
 
 function capture(command: string, args: string[]): Promise<string> {
@@ -145,6 +150,10 @@ function memorySnapshot(): { nodeRssBytes: number; systemUsedBytes: number } {
   };
 }
 
+function megabytes(bytes: number): string {
+  return (bytes / (1024 * 1024)).toFixed(2);
+}
+
 function errorResult(error: unknown): { exitCode: 1 | 2 | 3; message: string } {
   const message = error instanceof Error ? error.message : String(error);
   if (error instanceof RightsRefusalError) return { exitCode: 3, message };
@@ -161,7 +170,10 @@ export async function executeRender(args: ReadonlyArray<string>, dependencies: R
 }> {
   let temporaryRoot: string | undefined;
   let memoryTimer: NodeJS.Timeout | undefined;
+  let progressTimer: NodeJS.Timeout | undefined;
   const startedAt = performance.now();
+  const now = dependencies.now ?? (() => performance.now());
+  const writeLog = dependencies.writeLog ?? ((line: string) => process.stdout.write(`${line}\n`));
   let peakNodeRssBytes = process.memoryUsage().rss;
   let peakSystemUsedBytes = os.totalmem() - os.freemem();
   const recordMemory = () => {
@@ -202,11 +214,26 @@ export async function executeRender(args: ReadonlyArray<string>, dependencies: R
       id: 'BusinessExplainer',
       inputProps,
       logLevel: 'error',
+      chromiumOptions: REMOTION_CHROMIUM_OPTIONS,
     });
-    const renderStartedAt = performance.now();
-    recordMemory();
-    memoryTimer = setInterval(recordMemory, 500);
-    await (dependencies.renderMedia ?? renderMedia)({
+
+    const totalCompositionFrames = composition.durationInFrames;
+    let frameCount = totalCompositionFrames;
+    let frameRange: [number, number] | undefined;
+    let effectiveDurationSec = loaded.audioDurationSec;
+    if (options.maxSeconds !== undefined) {
+      frameCount = Math.min(
+        totalCompositionFrames,
+        Math.floor((options.maxSeconds * composition.fps) + 1e-8),
+      );
+      if (frameCount < 1) {
+        throw new CliArgumentError(`--max-seconds is shorter than one frame at ${composition.fps} fps.`);
+      }
+      frameRange = [0, frameCount - 1];
+      effectiveDurationSec = Math.min(loaded.audioDurationSec, frameCount / composition.fps);
+    }
+
+    const renderMediaOptions: RenderMediaOptions = {
       serveUrl,
       composition,
       inputProps,
@@ -214,19 +241,72 @@ export async function executeRender(args: ReadonlyArray<string>, dependencies: R
       audioCodec: 'aac',
       audioBitrate: '192k',
       crf: 22,
-      concurrency: 1,
+      ...(frameRange ? { frameRange } : {}),
+      ...(options.concurrency === undefined ? {} : { concurrency: options.concurrency }),
       outputLocation: outputPath,
-    });
+      chromiumOptions: REMOTION_CHROMIUM_OPTIONS,
+      hardwareAcceleration: 'if-possible',
+      ...dependencies.renderMediaOptions,
+    };
+    const concurrencySetting = options.concurrency === undefined ? 'default' : String(options.concurrency);
+    const frameRangeSetting = frameRange ? `${frameRange[0]}-${frameRange[1]}` : 'full';
+    const hardwareAcceleration = renderMediaOptions.hardwareAcceleration ?? 'if-possible';
+    const crf = renderMediaOptions.crf;
+    const encoderNote = hardwareAcceleration === 'if-possible' && crf !== null && crf !== undefined
+      ? `NVENC auto-disabled by CRF ${crf}; expected software encoder libx264.`
+      : `Hardware encoder requested with ${hardwareAcceleration}; confirm the selected encoder from renderer logs and GPU samples.`;
+    writeLog(`Render settings: gl=${REMOTION_CHROMIUM_OPTIONS.gl}, concurrency=${concurrencySetting}, hardwareAcceleration=${hardwareAcceleration}, scale=1, frameRange=${frameRangeSetting}.`);
+    writeLog(`Encoder settings: codec=h264, crf=${crf ?? 'none'}, videoBitrate=${renderMediaOptions.videoBitrate ?? 'default'}; ${encoderNote}`);
+    writeLog('Peak RSS metric: Node process RSS sampled every 500 ms; Chromium and FFmpeg child-process RSS is excluded.');
+
+    const renderStartedAt = performance.now();
+    recordMemory();
+    memoryTimer = setInterval(recordMemory, 500);
+    const progressStartedAt = now();
+    let lastProgressLogAt = progressStartedAt;
+    let lastProgressBucket = -1;
+    let latestProgress = 0;
+    let latestRenderedFrames = 0;
+    const logProgress = (): void => {
+      recordMemory();
+      const currentTime = now();
+      const elapsedSeconds = Math.max(0, (currentTime - progressStartedAt) / 1000);
+      const percent = Math.max(0, Math.min(100, latestProgress * 100));
+      const bucket = Math.floor(percent / 5);
+      const heartbeatDue = currentTime - lastProgressLogAt >= 30_000;
+      if (bucket <= lastProgressBucket && !heartbeatDue) return;
+
+      const framesPerSecond = elapsedSeconds > 0 ? latestRenderedFrames / elapsedSeconds : 0;
+      const etaSeconds = latestProgress > 0
+        ? elapsedSeconds * ((1 - latestProgress) / latestProgress)
+        : null;
+      const eta = etaSeconds === null || !Number.isFinite(etaSeconds) ? 'unknown' : `${etaSeconds.toFixed(2)}s`;
+      writeLog(`Progress ${percent.toFixed(1)}% (${latestRenderedFrames}/${frameCount} frames; elapsed ${elapsedSeconds.toFixed(2)}s; ${framesPerSecond.toFixed(2)} frames/s; ETA ${eta}; peak Node RSS ${megabytes(peakNodeRssBytes)} MB).`);
+      lastProgressBucket = Math.max(lastProgressBucket, bucket);
+      lastProgressLogAt = currentTime;
+    };
+    renderMediaOptions.onProgress = (progress) => {
+      const renderedFrames = Number.isFinite(progress.renderedFrames) ? Math.max(0, progress.renderedFrames) : 0;
+      latestRenderedFrames = Math.min(frameCount, Math.max(latestRenderedFrames, renderedFrames));
+      latestProgress = Number.isFinite(progress.progress)
+        ? Math.max(0, Math.min(1, progress.progress))
+        : latestRenderedFrames / frameCount;
+      logProgress();
+    };
+    progressTimer = setInterval(logProgress, 1000);
+    await (dependencies.renderMedia ?? renderMedia)(renderMediaOptions);
     recordMemory();
     clearInterval(memoryTimer);
     memoryTimer = undefined;
+    clearInterval(progressTimer);
+    progressTimer = undefined;
     const renderWallMs = Math.round(performance.now() - renderStartedAt);
     const probe = await (dependencies.probeRenderedVideo ?? probeRenderedVideo)(outputPath);
     const file = await stat(outputPath);
     const report = buildRenderReport({
       title: loaded.document.title,
       outputPath,
-      durationSec: loaded.audioDurationSec,
+      durationSec: effectiveDurationSec,
       cues: loaded.cues,
       wallClockMs: Math.round(performance.now() - startedAt),
       renderWallMs,
@@ -246,6 +326,7 @@ export async function executeRender(args: ReadonlyArray<string>, dependencies: R
     return { ...errorResult(error) };
   } finally {
     if (memoryTimer) clearInterval(memoryTimer);
+    if (progressTimer) clearInterval(progressTimer);
     if (temporaryRoot) await rm(temporaryRoot, { recursive: true, force: true });
   }
 }

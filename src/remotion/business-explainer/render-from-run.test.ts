@@ -2,6 +2,7 @@ import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { RenderMediaOptions } from '@remotion/renderer';
 import { executeRender, stageRunAssets, type RenderDependencies } from './render-from-run';
 import { loadRunFolder } from './run-folder';
 
@@ -144,5 +145,185 @@ describe('executeRender', () => {
     expect(report.stagedFiles).toEqual(expect.arrayContaining(['assets/stickers/pc.png', 'voice/voiceover.wav']));
     await expect(stat(publicDir)).rejects.toMatchObject({ code: 'ENOENT' });
     await expect(stat(bundleDir)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('uses Remotion default concurrency and the full frame range when no performance flags are set', async () => {
+    const runDir = await createRun('CLEARED');
+    let renderedOptions: RenderMediaOptions | undefined;
+    const renderMedia = vi.fn(async (options: RenderMediaOptions) => {
+      renderedOptions = options;
+      await mkdir(path.dirname(options.outputLocation!), { recursive: true });
+      await writeFile(options.outputLocation!, 'default mock video');
+      return {} as never;
+    });
+    const result = await executeRender(['--run-dir', runDir, '--draft'], {
+      probeAudioDuration: async () => 2,
+      probeRenderedVideo: async () => ({
+        videoCodec: 'h264', audioCodec: 'aac', width: 1920, height: 1080, fps: 30,
+        videoDurationSec: 2, audioDurationSec: 2, containerDurationSec: 2,
+      }),
+      bundle: async () => 'mock-serve-url',
+      selectComposition: async () => ({
+        id: 'BusinessExplainer', width: 1920, height: 1080, fps: 30, durationInFrames: 60,
+      } as never),
+      renderMedia: renderMedia as unknown as NonNullable<RenderDependencies['renderMedia']>,
+      writeLog: () => undefined,
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(renderedOptions).not.toHaveProperty('concurrency');
+    expect(renderedOptions).not.toHaveProperty('frameRange');
+  });
+
+  it('clears progress timers and stops heartbeat logs after renderMedia rejects', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const runDir = await createRun('CLEARED');
+      const logs: string[] = [];
+      let nowMs = 0;
+      const renderMedia = vi.fn(async () => {
+        nowMs = 30_000;
+        await vi.advanceTimersByTimeAsync(1_000);
+        throw new Error('mock render rejection');
+      });
+      const result = await executeRender(['--run-dir', runDir, '--draft'], {
+        probeAudioDuration: async () => 2,
+        bundle: async () => 'mock-serve-url',
+        selectComposition: async () => ({
+          id: 'BusinessExplainer', width: 1920, height: 1080, fps: 30, durationInFrames: 60,
+        } as never),
+        renderMedia: renderMedia as unknown as NonNullable<RenderDependencies['renderMedia']>,
+        writeLog: (line: string) => logs.push(line),
+        now: () => nowMs,
+      });
+
+      expect(result).toMatchObject({ exitCode: 1, message: 'mock render rejection' });
+      expect(vi.getTimerCount()).toBe(0);
+      const logCountAfterFailure = logs.length;
+      nowMs += 30_000;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(logs).toHaveLength(logCountAfterFailure);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('returns validation exit code 2 when the draft limit is shorter than one frame', async () => {
+    const runDir = await createRun('CLEARED');
+    const renderMedia = vi.fn();
+    const result = await executeRender([
+      '--run-dir', runDir, '--draft', '--max-seconds', '0.01',
+    ], {
+      probeAudioDuration: async () => 2,
+      bundle: async () => 'mock-serve-url',
+      selectComposition: async () => ({
+        id: 'BusinessExplainer', width: 1920, height: 1080, fps: 30, durationInFrames: 60,
+      } as never),
+      renderMedia: renderMedia as unknown as NonNullable<RenderDependencies['renderMedia']>,
+      writeLog: () => undefined,
+    });
+
+    expect(result.exitCode).toBe(2);
+    expect(result.message).toBe('--max-seconds is shorter than one frame at 30 fps.');
+    expect(renderMedia).not.toHaveBeenCalled();
+  });
+
+  it('bounds draft video and audio frames, passes GPU options, and logs progress from renderMedia', async () => {
+    const runDir = await createRun('CLEARED');
+    const logs: string[] = [];
+    let selectedOptions: { chromiumOptions?: { gl?: string } } | undefined;
+    let renderedOptions: RenderMediaOptions | undefined;
+    const selectComposition = vi.fn(async (options: { chromiumOptions?: { gl?: string } }) => {
+      selectedOptions = options;
+      return { id: 'BusinessExplainer', width: 1920, height: 1080, fps: 30, durationInFrames: 60 } as never;
+    });
+    const renderMedia = vi.fn(async (options: RenderMediaOptions) => {
+      renderedOptions = options;
+      for (let tick = 0; tick < 20; tick += 1) {
+        const progress = 0.049 + (tick * 0.05);
+        const renderedFrames = Math.ceil(30 * progress);
+        options.onProgress?.({
+          progress,
+          renderedFrames,
+          encodedFrames: renderedFrames,
+          encodedDoneIn: 0,
+          renderedDoneIn: 0,
+          renderEstimatedTime: 0,
+          stitchStage: 'encoding',
+        });
+      }
+      await mkdir(path.dirname(options.outputLocation!), { recursive: true });
+      await writeFile(options.outputLocation!, 'bounded mock video');
+      return {} as never;
+    });
+    const result = await executeRender([
+      '--run-dir', runDir, '--draft', '--max-seconds', '1', '--concurrency', '3',
+    ], {
+      probeAudioDuration: async () => 2,
+      probeRenderedVideo: async () => ({
+        videoCodec: 'h264', audioCodec: 'aac', width: 1920, height: 1080, fps: 30,
+        videoDurationSec: 1, audioDurationSec: 1, containerDurationSec: 1,
+      }),
+      bundle: async () => 'mock-serve-url',
+      selectComposition: selectComposition as unknown as NonNullable<RenderDependencies['selectComposition']>,
+      renderMedia: renderMedia as unknown as NonNullable<RenderDependencies['renderMedia']>,
+      writeLog: (line: string) => logs.push(line),
+    });
+
+    expect(result).toMatchObject({ exitCode: 0 });
+    expect(selectedOptions).toMatchObject({ chromiumOptions: { gl: 'angle' } });
+    expect(renderedOptions).toMatchObject({
+      frameRange: [0, 29],
+      concurrency: 3,
+      crf: 22,
+      hardwareAcceleration: 'if-possible',
+      chromiumOptions: { gl: 'angle' },
+    });
+    expect(logs.some((line) => line.includes('Render settings: gl=angle')
+      && line.includes('concurrency=3') && line.includes('frameRange=0-29'))).toBe(true);
+    expect(logs.some((line) => /Progress 9\.9%.*3\/30 frames.*elapsed .*frames\/s.*ETA .*peak Node RSS/.test(line))).toBe(true);
+    const progressLogs = logs.filter((line) => line.startsWith('Progress '));
+    const progressBuckets = progressLogs.map((line) => Math.floor(Number(line.match(/^Progress ([\d.]+)%/)?.[1]) / 5));
+    expect(progressLogs).toHaveLength(20);
+    expect(new Set(progressBuckets).size).toBe(progressLogs.length);
+    expect(progressBuckets).toEqual(Array.from({ length: 20 }, (_, index) => index));
+    const report = JSON.parse(await readFile(result.reportPath!, 'utf8')) as { durationSec: number };
+    expect(report.durationSec).toBe(1);
+  });
+
+  it('emits a 30-second heartbeat if renderMedia never calls onProgress', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const runDir = await createRun('CLEARED');
+      const logs: string[] = [];
+      let nowMs = 0;
+      const renderMedia = vi.fn(async (options: RenderMediaOptions) => {
+        nowMs = 30_000;
+        await vi.advanceTimersByTimeAsync(1_000);
+        await mkdir(path.dirname(options.outputLocation!), { recursive: true });
+        await writeFile(options.outputLocation!, 'heartbeat mock video');
+        return {} as never;
+      });
+      const result = await executeRender(['--run-dir', runDir, '--draft'], {
+        probeAudioDuration: async () => 2,
+        probeRenderedVideo: async () => ({
+          videoCodec: 'h264', audioCodec: 'aac', width: 1920, height: 1080, fps: 30,
+          videoDurationSec: 2, audioDurationSec: 2, containerDurationSec: 2,
+        }),
+        bundle: async () => 'mock-serve-url',
+        selectComposition: async () => ({
+          id: 'BusinessExplainer', width: 1920, height: 1080, fps: 30, durationInFrames: 60,
+        } as never),
+        renderMedia: renderMedia as unknown as NonNullable<RenderDependencies['renderMedia']>,
+        writeLog: (line: string) => logs.push(line),
+        now: () => nowMs,
+      });
+
+      expect(result.exitCode).toBe(0);
+      expect(renderMedia.mock.calls[0]?.[0].onProgress).toBeDefined();
+      expect(logs.some((line) => /Progress 0\.0%.*0\/60 frames.*elapsed 30\.00s.*ETA unknown.*peak Node RSS/.test(line))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

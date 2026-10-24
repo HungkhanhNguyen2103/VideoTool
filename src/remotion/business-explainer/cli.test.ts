@@ -18,6 +18,27 @@ describe('parseRenderArgs', () => {
     });
   });
 
+  it('parses a bounded draft duration and concurrency cap', () => {
+    expect(parseRenderArgs([
+      '--run-dir', 'run', '--draft', '--max-seconds', '120', '--concurrency', '4',
+    ])).toEqual({
+      runDir: 'run',
+      mode: 'draft',
+      outPath: undefined,
+      maxSeconds: 120,
+      concurrency: 4,
+    });
+  });
+
+  it('rejects a bounded final render and invalid performance options', () => {
+    expect(() => parseRenderArgs(['--run-dir', 'run', '--final', '--max-seconds', '120']))
+      .toThrow(/--max-seconds.*draft/i);
+    expect(() => parseRenderArgs(['--run-dir', 'run', '--draft', '--max-seconds', '0']))
+      .toThrow(/--max-seconds.*positive/i);
+    expect(() => parseRenderArgs(['--run-dir', 'run', '--draft', '--concurrency', '1.5']))
+      .toThrow(/--concurrency.*positive integer/i);
+  });
+
   it('rejects conflicting modes and unknown options', () => {
     expect(() => parseRenderArgs(['--run-dir', 'run', '--draft', '--final'])).toThrow(/choose exactly one.*draft.*final/i);
     expect(() => parseRenderArgs(['--run-dir', 'run', '--draft', '--unknown'])).toThrow(/unknown option.*--unknown/i);

@@ -4,6 +4,7 @@ import { performance } from 'node:perf_hooks';
 import type { ProjectDetail, Scene } from '../../../contracts/project';
 import { activeScenes } from '../../../contracts/scene-active';
 import { sceneFrameTimings, sceneVisualTimings } from '../../../remotion/frame-math';
+import { REMOTION_CHROMIUM_OPTIONS } from '../../../remotion/remotion-options';
 import { AppError } from '../../shared/errors';
 import { logger } from '../../shared/logger';
 import { createFileStoreService } from '../file-store';
@@ -15,8 +16,6 @@ import type { RenderVideoOptions, VideoRenderer } from './ffmpeg-renderer';
 import { REMOTION_H264_CRF } from '../../config';
 import { renderMedia as remotionRenderMedia, selectComposition as remotionSelectComposition } from '@remotion/renderer';
 import type { RenderMediaOptions } from '@remotion/renderer';
-
-export const REMOTION_CHROMIUM_OPTIONS = { gl: 'angle' as const };
 
 type BundleFunction = () => Promise<string>;
 type SelectCompositionFunction = typeof remotionSelectComposition;

@@ -9,12 +9,16 @@ export type RenderCliOptions = {
   runDir: string;
   mode: 'draft' | 'final';
   outPath: string | undefined;
+  maxSeconds?: number;
+  concurrency?: number;
 };
 
 export function parseRenderArgs(args: ReadonlyArray<string>): RenderCliOptions {
   let runDir: string | undefined;
   let outPath: string | undefined;
   let mode: 'draft' | 'final' | undefined;
+  let maxSeconds: number | undefined;
+  let concurrency: number | undefined;
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index]!;
     if (argument === '--draft' || argument === '--final') {
@@ -35,9 +39,38 @@ export function parseRenderArgs(args: ReadonlyArray<string>): RenderCliOptions {
       index += 1;
       continue;
     }
+    if (argument === '--max-seconds' || argument === '--concurrency') {
+      const value = args[index + 1];
+      if (!value || value.startsWith('--')) throw new CliArgumentError(`${argument} requires a value.`);
+      const parsed = Number(value);
+      if (argument === '--max-seconds') {
+        if (maxSeconds !== undefined) throw new CliArgumentError('--max-seconds may be supplied only once.');
+        if (!Number.isFinite(parsed) || parsed <= 0) {
+          throw new CliArgumentError('--max-seconds must be a positive finite number.');
+        }
+        maxSeconds = parsed;
+      } else {
+        if (concurrency !== undefined) throw new CliArgumentError('--concurrency may be supplied only once.');
+        if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+          throw new CliArgumentError('--concurrency must be a positive integer.');
+        }
+        concurrency = parsed;
+      }
+      index += 1;
+      continue;
+    }
     throw new CliArgumentError(`Unknown option: ${argument}`);
   }
   if (!runDir) throw new CliArgumentError('Required option missing: --run-dir <path>.');
   if (!mode) throw new CliArgumentError('Choose exactly one render mode: --draft or --final.');
-  return { runDir, mode, outPath };
+  if (mode === 'final' && maxSeconds !== undefined) {
+    throw new CliArgumentError('--max-seconds is available only with --draft.');
+  }
+  return {
+    runDir,
+    mode,
+    outPath,
+    ...(maxSeconds === undefined ? {} : { maxSeconds }),
+    ...(concurrency === undefined ? {} : { concurrency }),
+  };
 }
