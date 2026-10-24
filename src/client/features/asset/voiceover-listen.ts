@@ -191,7 +191,7 @@ export function voiceoverListenReducer(state: VoiceoverListenState, action: Voic
 
 export function voiceoverSceneStatus(
   scene: Pick<Scene, 'narration' | 'audioFileId' | 'voiceoverInput'>,
-  project: Pick<ProjectDetail, 'voiceoverVoice' | 'voiceSpeed'>,
+  project: Pick<ProjectDetail, 'voiceoverVoice' | 'voiceSpeed'> & Partial<Pick<ProjectDetail, 'sentencePauseSec' | 'commaPauseSec'>>,
 ): 'ready' | 'missing' | 'stale' {
   if (scene.audioFileId === null) return 'missing';
   return isVoiceoverFresh(scene, project) ? 'ready' : 'stale';

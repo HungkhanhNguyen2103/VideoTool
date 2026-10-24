@@ -83,6 +83,16 @@ describe('Studio scene readiness presentation', () => {
     expect(source).toContain('voiceoverInput');
   });
 
+  it('shows both bounded pause controls beside voice speed and saves them together', async () => {
+    const source = await readFile(new URL('./StudioPage.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('sentence-pause-sec');
+    expect(source).toContain('comma-pause-sec');
+    expect(source).toContain('min="0" max="1.5" step="0.05"');
+    expect(source).toContain('api.setVoicePauses(projectId, parsedSentence.data, parsedComma.data)');
+    expect(source).toContain('if (!sentencePauseDraft.trim() || !commaPauseDraft.trim())');
+    expect(source).toContain('theo tốc độ/giọng/khoảng lặng hiện tại');
+  });
+
   it('shows SFX asset counts and exposes missing-only retry after a failed batch result', async () => {
     const source = await readFile(new URL('./StudioPage.tsx', import.meta.url), 'utf8');
     expect(source).toContain('SfxBatchSummarySchema.safeParse(progress.result)');
@@ -170,7 +180,7 @@ describe('Studio scene asset feedback', () => {
   it('clears upload progress and errors when the selected scene changes', async () => {
     const source = await readFile(new URL('./StudioPage.tsx', import.meta.url), 'utf8');
 
-    expect(source).toContain('useEffect(() => {\n    setSceneAssetError(null);\n    setSceneUploadProgress(null);\n  }, [expandedSceneId]);');
+    expect(source).toMatch(/useEffect\(\(\) => \{\s*setSceneAssetError\(null\);\s*setSceneUploadProgress\(null\);\s*\}, \[expandedSceneId\]\);/u);
   });
 });
 

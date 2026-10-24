@@ -27,6 +27,7 @@ import {
   setProjectSceneTailSec,
   setProjectSfxVolume,
   setProjectVoiceSpeed,
+  setProjectVoicePauses,
   setProjectSceneDurations,
   setProjectSceneActive,
   replaceProjectChapters,
@@ -53,6 +54,7 @@ import { ensureBrowser } from '@remotion/renderer';
 
 const mocks = vi.hoisted(() => ({
   synthesize: vi.fn(),
+  applyTempoOnly: vi.fn(),
   masterAudio: vi.fn(),
   probeAudioDuration: vi.fn(),
   requestWhisperAlignment: vi.fn(),
@@ -62,6 +64,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('../../shared/tts', () => ({
   getTtsClient: () => ({ synthesize: mocks.synthesize }),
+  applyTempoOnly: mocks.applyTempoOnly,
   masterAudio: mocks.masterAudio,
   probeAudioDuration: mocks.probeAudioDuration,
 }));
@@ -96,6 +99,8 @@ const projectInput = {
   targetDurationSec: 60,
   chapterCount: 1,
   voiceId: null,
+  sentencePauseSec: 0,
+  commaPauseSec: 0,
   renderSettings: { aspect: '16:9' as const, width: 1920, height: 1080, fps: 30 as const },
 };
 
@@ -605,7 +610,7 @@ describe('video orchestration services', () => {
 
     expect(mocks.synthesize).toHaveBeenCalledWith('First narration', expect.objectContaining({ voice: 'Truc Ly', speed: 1.2 }));
     expect(mocks.masterAudio).toHaveBeenCalledWith(Buffer.from('voice'), 1.2);
-    expect(updated.voiceoverInput).toEqual({ voice: 'Truc Ly', speed: 1.2, narrationHash: hashNarration('First narration') });
+    expect(updated.voiceoverInput).toEqual({ voice: 'Truc Ly', speed: 1.2, sentencePauseSec: 0, commaPauseSec: 0, narrationHash: hashNarration('First narration') });
     expect(updated).toMatchObject({ durationSec: 2.4, voiceoverDurationSec: 2.2 });
   });
 
@@ -616,14 +621,68 @@ describe('video orchestration services', () => {
     mocks.probeAudioDuration.mockResolvedValue(2);
 
     const generated = await generateSceneVoiceover(project.id, 'scene-1');
-    expect(generated.voiceoverInput).toEqual({ voice: 'Truc Ly', speed: 1, narrationHash: hashNarration('First narration') });
-    expect((await getProject(project.id)).scenes[0]!.voiceoverInput).toEqual({ voice: 'Truc Ly', speed: 1, narrationHash: hashNarration('First narration') });
+    expect(generated.voiceoverInput).toEqual({ voice: 'Truc Ly', speed: 1, sentencePauseSec: 0, commaPauseSec: 0, narrationHash: hashNarration('First narration') });
+    expect((await getProject(project.id)).scenes[0]!.voiceoverInput).toEqual({ voice: 'Truc Ly', speed: 1, sentencePauseSec: 0, commaPauseSec: 0, narrationHash: hashNarration('First narration') });
 
     await setProjectVoiceSpeed(project.id, 1.2);
     const changed = await getProject(project.id);
     expect(changed.voiceSpeed).toBe(1.2);
     expect(changed.scenes[0]!.audioFileId).toBe(generated.audioFileId);
     expect(changed.scenes[0]!.voiceoverInput).not.toEqual({ voice: changed.voiceoverVoice, speed: changed.voiceSpeed });
+  });
+
+  it('inserts pauses before final mastering and aligns the saved WAV after insertion', async () => {
+    const project = await seedVoiceProject();
+    await patchProjectScene(project.id, 'scene-1', { narration: 'First, narration. Next' });
+    await setProjectVoicePauses(project.id, 0.35, 0.15);
+    const samples = Buffer.alloc(96_000 * 2);
+    const header = Buffer.alloc(44);
+    header.write('RIFF', 0, 'ascii'); header.writeUInt32LE(36 + samples.length, 4); header.write('WAVE', 8, 'ascii');
+    header.write('fmt ', 12, 'ascii'); header.writeUInt32LE(16, 16); header.writeUInt16LE(1, 20); header.writeUInt16LE(1, 22);
+    header.writeUInt32LE(48_000, 24); header.writeUInt32LE(96_000, 28); header.writeUInt16LE(2, 32); header.writeUInt16LE(16, 34);
+    header.write('data', 36, 'ascii'); header.writeUInt32LE(samples.length, 40);
+    const tempoWav = Buffer.concat([header, samples]);
+    mocks.synthesize.mockResolvedValue(Buffer.from('raw voice'));
+    mocks.applyTempoOnly.mockResolvedValue(tempoWav);
+    mocks.masterAudio.mockImplementation(async (buffer: Buffer) => buffer);
+    mocks.probeAudioDuration.mockResolvedValueOnce(2).mockResolvedValue(2.35);
+    mocks.requestWhisperAlignment.mockResolvedValueOnce([
+      { word: 'First,', start: 0.1, end: 0.3, probability: 0.99 },
+      { word: 'narration.', start: 0.5, end: 0.8, probability: 0.99 },
+      { word: 'Next', start: 1, end: 1.2, probability: 0.99 },
+    ]).mockResolvedValueOnce([
+      { word: 'First,', start: 0.2, end: 0.4, probability: 0.99 },
+      { word: 'narration.', start: 0.6, end: 0.9, probability: 0.99 },
+      { word: 'Next', start: 1.1, end: 1.3, probability: 0.99 },
+    ]);
+
+    await setProjectSceneActive(project.id, 'scene-2', false);
+    const batch = await generateProjectVoiceovers(project.id, async () => undefined, async () => undefined);
+
+    expect(mocks.applyTempoOnly).toHaveBeenCalledWith(Buffer.from('raw voice'), 1);
+    expect(mocks.masterAudio).toHaveBeenCalledOnce();
+    expect(mocks.masterAudio.mock.calls[0]?.[0].length).toBeGreaterThan(tempoWav.length);
+    expect(batch).toMatchObject({ generated: 1, pausesInserted: 2, pausesSkipped: 0 });
+    expect(mocks.requestWhisperAlignment).toHaveBeenCalledTimes(2);
+    const storedScene = (await getProject(project.id)).scenes[0]!;
+    expect(storedScene.voiceoverInput).toMatchObject({ sentencePauseSec: 0.35, commaPauseSec: 0.15 });
+    expect(storedScene.wordTimings?.words.map((word) => word.startSec)).toEqual([0.2, 0.6, 1.1]);
+    expect(storedScene.voiceoverDurationSec).toBe(2.35);
+    expect(storedScene.durationSec).toBe(2.55);
+  });
+
+  it('gives an actionable Vietnamese error when preliminary pause alignment fails', async () => {
+    const project = await seedVoiceProject();
+    await setProjectVoicePauses(project.id, 0.35, 0.15);
+    mocks.synthesize.mockResolvedValue(Buffer.from('raw voice'));
+    mocks.applyTempoOnly.mockResolvedValue(Buffer.from('tempo voice'));
+    mocks.probeAudioDuration.mockResolvedValue(2);
+    mocks.requestWhisperAlignment.mockResolvedValue([]);
+
+    await expect(generateSceneVoiceover(project.id, 'scene-1')).rejects.toMatchObject({
+      code: 'VOICEOVER_PAUSE_ALIGNMENT_FAILED',
+      message: expect.stringContaining('đặt cả hai khoảng nghỉ về 0'),
+    });
   });
 
   it('does not attach audio synthesized from narration that changed in flight', async () => {
@@ -751,7 +810,7 @@ describe('video orchestration services', () => {
 
     const result = await generateProjectVoiceovers(project.id, async () => {}, async () => {}, { startSceneId: 'scene-2' });
 
-    expect(result).toEqual({ generated: 1, skippedSceneNumbers: [], failedSceneNumbers: [], skippedInactive: 0 });
+    expect(result).toEqual({ generated: 1, pausesInserted: 0, pausesSkipped: 0, skippedSceneNumbers: [], failedSceneNumbers: [], skippedInactive: 0 });
     expect(mocks.synthesize).toHaveBeenCalledTimes(1);
     expect(mocks.synthesize).toHaveBeenCalledWith('Second narration', expect.anything());
     expect((await getProject(project.id)).scenes.map((scene) => scene.audioFileId)).toEqual([null, expect.any(String)]);
@@ -783,6 +842,8 @@ describe('video orchestration services', () => {
 
     await expect(generateProjectVoiceovers(project.id, async (message) => { logs.push(message); }, async () => {})).resolves.toEqual({
       generated: 1,
+      pausesInserted: 0,
+      pausesSkipped: 0,
       skippedSceneNumbers: [1],
       failedSceneNumbers: [],
       skippedInactive: 0,
@@ -1528,6 +1589,28 @@ describe('video routes and worker handlers', () => {
       method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ voiceSpeed: 1.11 }),
     });
     expect(invalid.status).toBe(400);
+  });
+
+  it('persists only bounded 0.05-step sentence and comma pauses', async () => {
+    const project = await seedProject();
+    const base = await startVideoRouterServer(vi.fn() as unknown as VideoEnqueue);
+    const response = await fetch(`${base}/api/project/${project.id}/voice-pauses`, {
+      method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sentencePauseSec: 0.35, commaPauseSec: 0.15 }),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ sentencePauseSec: 0.35, commaPauseSec: 0.15 });
+
+    for (const invalidBody of [
+      { sentencePauseSec: -0.05, commaPauseSec: 0 },
+      { sentencePauseSec: 1.55, commaPauseSec: 0 },
+      { sentencePauseSec: 0.11, commaPauseSec: 0 },
+      { sentencePauseSec: 0.35 },
+    ]) {
+      const invalid = await fetch(`${base}/api/project/${project.id}/voice-pauses`, {
+        method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(invalidBody),
+      });
+      expect(invalid.status).toBe(400);
+    }
   });
 
   it('rejects a voiceover batch start scene when it is inactive', async () => {

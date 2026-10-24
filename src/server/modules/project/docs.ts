@@ -4,7 +4,7 @@ import { PopupDensitySchema, PopupPlanSchema } from '../../../contracts/popup-an
 import { ChapterDocSchema, ChapterSnapshotSchema, HubrisMotifSchema, OpenLoopSchema } from '../../../contracts/script';
 import { SeoPackageSchema } from '../../../contracts/seo';
 import { DEFAULT_SCENE_TAIL_SEC, SceneDurationSecSchema, SceneTailSecSchema } from '../../../contracts/scene-duration';
-import { DEFAULT_VOICE_SPEED, VoiceSpeedSchema, VoiceoverInputSchema } from '../../../contracts/voiceover';
+import { DEFAULT_VOICE_SPEED, VoicePauseSecSchema, VoiceSpeedSchema, VoiceoverInputSchema } from '../../../contracts/voiceover';
 
 export const SceneDocSchema = z.object({
   id: z.string(),
@@ -60,6 +60,8 @@ export const ProjectDocSchema = z.object({
   parallax: z.enum(PARALLAX_STYLES).default('off'),
   voiceoverVoice: z.string().default('Truc Ly'),
   voiceSpeed: VoiceSpeedSchema.default(DEFAULT_VOICE_SPEED),
+  sentencePauseSec: VoicePauseSecSchema,
+  commaPauseSec: VoicePauseSecSchema,
   sceneTailSec: SceneTailSecSchema.default(DEFAULT_SCENE_TAIL_SEC),
   sfxVolume: SfxVolumeSchema.default(0.5),
   renderFileId: z.string().nullable().default(null),

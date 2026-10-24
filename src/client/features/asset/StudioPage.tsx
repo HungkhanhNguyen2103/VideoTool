@@ -4,7 +4,7 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import type { VideoDistributionPreview } from '../../../contracts/asset';
 import { hashNarration } from '../../../contracts/name-keywords';
 import { SfxVolumeSchema, type Scene, type VisualStyleId } from '../../../contracts/project';
-import { isVoiceoverFresh, VoiceSpeedSchema } from '../../../contracts/voiceover';
+import { isVoiceoverFresh, VoicePauseSecSchema, VoiceSpeedSchema } from '../../../contracts/voiceover';
 import { SfxBatchSummarySchema } from '../../../contracts/video';
 import { analyzeScene } from '../../../contracts/scene-readiness';
 import { activeScenes, isSceneActive } from '../../../contracts/scene-active';
@@ -59,6 +59,8 @@ export function StudioPage() {
   const [sceneTailDraft, setSceneTailDraft] = useState('0.2');
   const [sfxVolumeDraft, setSfxVolumeDraft] = useState('0.5');
   const [voiceSpeedDraft, setVoiceSpeedDraft] = useState('1');
+  const [sentencePauseDraft, setSentencePauseDraft] = useState('0.35');
+  const [commaPauseDraft, setCommaPauseDraft] = useState('0.15');
   const [jobId, setJobId] = useState<string | null>(null);
   const [jobTask, setJobTask] = useState<BlockingTask | null>(null);
   const [jobStartedAt, setJobStartedAt] = useState<number | null>(null);
@@ -161,6 +163,8 @@ export function StudioPage() {
   useEffect(() => { if (project) setSceneTailDraft(String(project.sceneTailSec)); }, [project?.id, project?.sceneTailSec]);
   useEffect(() => { if (project) setSfxVolumeDraft(String(project.sfxVolume)); }, [project?.id, project?.sfxVolume]);
   useEffect(() => { if (project) setVoiceSpeedDraft(String(project.voiceSpeed)); }, [project?.id, project?.voiceSpeed]);
+  useEffect(() => { if (project) setSentencePauseDraft(String(project.sentencePauseSec)); }, [project?.id, project?.sentencePauseSec]);
+  useEffect(() => { if (project) setCommaPauseDraft(String(project.commaPauseSec)); }, [project?.id, project?.commaPauseSec]);
   useEffect(() => {
     if (!project || !requestedScene) return;
     const sceneNumber = Number(requestedScene);
@@ -474,6 +478,32 @@ export function StudioPage() {
     finally { setBusy(null); }
   }
 
+  async function saveVoicePauses(): Promise<void> {
+    if (!project) return;
+    if (!sentencePauseDraft.trim() || !commaPauseDraft.trim()) {
+      toast('Nhập khoảng nghỉ từ 0 đến 1,5 giây, hoặc nhập 0 để tắt.');
+      setSentencePauseDraft(String(project.sentencePauseSec));
+      setCommaPauseDraft(String(project.commaPauseSec));
+      return;
+    }
+    const parsedSentence = VoicePauseSecSchema.safeParse(Number(sentencePauseDraft));
+    const parsedComma = VoicePauseSecSchema.safeParse(Number(commaPauseDraft));
+    if (!parsedSentence.success || !parsedComma.success) {
+      toast('Khoảng nghỉ phải từ 0 đến 1,5 giây, theo bước 0,05.');
+      setSentencePauseDraft(String(project.sentencePauseSec));
+      setCommaPauseDraft(String(project.commaPauseSec));
+      return;
+    }
+    if (parsedSentence.data === project.sentencePauseSec && parsedComma.data === project.commaPauseSec) return;
+    try {
+      setBusy('voice-pauses');
+      await api.setVoicePauses(projectId, parsedSentence.data, parsedComma.data);
+      await refresh();
+      toast('Đã cập nhật khoảng nghỉ voiceover.');
+    } catch (error) { toast(error instanceof Error ? error.message : 'Không thể cập nhật khoảng nghỉ voiceover.'); }
+    finally { setBusy(null); }
+  }
+
   async function recomputeSceneDurations(): Promise<void> {
     try {
       setBusy('recompute-durations');
@@ -764,6 +794,9 @@ export function StudioPage() {
               <p className={styles.muted}>Cộng thêm vào cuối mỗi voiceover. Áp dụng khi tạo voiceover mới hoặc bấm Tính lại thời lượng.</p>
               <label className={styles.transitionField} htmlFor="voice-speed">Tốc độ đọc<input id="voice-speed" className={styles.audioInput} type="number" min="0.8" max="1.3" step="0.05" value={voiceSpeedDraft} disabled={studioLocked} onChange={(event) => setVoiceSpeedDraft(event.currentTarget.value)} onBlur={() => void saveVoiceSpeed()} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} /></label>
               <p className={styles.muted}>Tốc độ đọc; 1.0 là bình thường. Đổi xong cần tạo lại voice.</p>
+              <label className={styles.transitionField} htmlFor="sentence-pause-sec">Nghỉ sau câu (giây)<input id="sentence-pause-sec" className={styles.audioInput} type="number" min="0" max="1.5" step="0.05" value={sentencePauseDraft} disabled={studioLocked} onChange={(event) => setSentencePauseDraft(event.currentTarget.value)} onBlur={() => void saveVoicePauses()} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} /></label>
+              <label className={styles.transitionField} htmlFor="comma-pause-sec">Nghỉ sau dấu phẩy (giây)<input id="comma-pause-sec" className={styles.audioInput} type="number" min="0" max="1.5" step="0.05" value={commaPauseDraft} disabled={studioLocked} onChange={(event) => setCommaPauseDraft(event.currentTarget.value)} onBlur={() => void saveVoicePauses()} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} /></label>
+              <p className={styles.muted}>Khoảng nghỉ được cộng thêm vào âm thanh; 0 sẽ tắt loại khoảng nghỉ đó. Đổi xong cần tạo lại voice.</p>
               {hasUnappliedTail && <p className={styles.muted}>Chưa áp dụng cho scene đã có voiceover — bấm Tính lại thời lượng</p>}
               <Button size="sm" variant="indigoline" disabled={studioLocked || !activeSceneList.some((scene) => scene.audioFileId)} onClick={() => void recomputeSceneDurations()}>Tính lại thời lượng theo voiceover · {formatBatchSceneCount(scenes, (scene) => Boolean(scene.audioFileId))}</Button>
             </div>
@@ -923,7 +956,7 @@ export function StudioPage() {
               <section className={styles.prompt}>
                 <span className={styles.label}>Voiceover</span>
                 {expandedVoiceoverFile?.mimeType.startsWith('audio/') ? <audio controls src={api.fileUrlForSummary(expandedVoiceoverFile)} /> : <span className={styles.placeholder}>Chưa có voiceover.</span>}
-                {expandedScene.audioFileId && !isVoiceoverFresh(expandedScene, project) && <span className={styles.warning}>Voiceover đã cũ — cần tạo lại theo tốc độ/giọng hiện tại.</span>}
+                {expandedScene.audioFileId && !isVoiceoverFresh(expandedScene, project) && <span className={styles.warning}>Voiceover đã cũ — cần tạo lại theo tốc độ/giọng/khoảng lặng hiện tại.</span>}
                 {voiceoverResetSceneIds.has(expandedScene.id) && <span className={styles.warning}>Tao lai voiceover</span>}
                 <div className={styles.actions}><span title={expandedInactiveActionTitle}><Button size="sm" title={expandedInactiveActionTitle} disabled={!expandedSceneActive || studioLocked || !expandedScene.narration.trim()} onClick={() => void regenerateVoiceover(expandedScene.id)}>Tạo lại voiceover</Button></span><span title={expandedInactiveActionTitle}><Button size="sm" variant="indigoline" title={expandedInactiveActionTitle} disabled={!expandedSceneActive || studioLocked} onClick={() => { setExpandedSceneId(null); setVoiceoverConfirmSceneId(expandedScene.id); }}>Chạy voiceover từ scene này</Button></span></div>
               </section>

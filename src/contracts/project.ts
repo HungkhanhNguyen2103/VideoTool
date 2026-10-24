@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { ChapterDocSchema, HubrisMotifSchema, OpenLoopSchema } from './script';
 import { SeoPackageSchema } from './seo';
 import { DEFAULT_SCENE_TAIL_SEC, SceneDurationSecSchema, SceneTailSecSchema } from './scene-duration';
-import { DEFAULT_VOICE_SPEED, VoiceSpeedSchema, VoiceoverInputSchema } from './voiceover';
+import { DEFAULT_COMMA_PAUSE_SEC, DEFAULT_SENTENCE_PAUSE_SEC, DEFAULT_VOICE_SPEED, VoicePauseSecSchema, VoiceSpeedSchema, VoiceoverInputSchema } from './voiceover';
 import { PopupDensitySchema, PopupPlanSchema } from './popup-analysis';
 
 export const PROJECT_STATUSES = ['draft', 'script', 'assets', 'rendered'] as const;
@@ -80,6 +80,8 @@ export const CreateProjectRequestBase = z.object({
   renderEngine: z.enum(RENDER_ENGINES).default('ffmpeg'),
   voiceoverVoice: z.string().default('Truc Ly'),
   voiceSpeed: VoiceSpeedSchema.default(DEFAULT_VOICE_SPEED),
+  sentencePauseSec: VoicePauseSecSchema.default(DEFAULT_SENTENCE_PAUSE_SEC),
+  commaPauseSec: VoicePauseSecSchema.default(DEFAULT_COMMA_PAUSE_SEC),
   popupDensity: PopupDensitySchema,
   renderFileId: z.string().nullable().default(null),
   bgmMood: z.string().default(''),
@@ -252,6 +254,8 @@ export const ProjectDetailSchema = z.object({
   parallax: z.enum(PARALLAX_STYLES).default('off'),
   voiceoverVoice: z.string().default('Truc Ly'),
   voiceSpeed: VoiceSpeedSchema.default(DEFAULT_VOICE_SPEED),
+  sentencePauseSec: VoicePauseSecSchema,
+  commaPauseSec: VoicePauseSecSchema,
   popupDensity: PopupDensitySchema,
   sceneTailSec: SceneTailSecSchema.default(DEFAULT_SCENE_TAIL_SEC),
   sfxVolume: SfxVolumeSchema.default(0.5),

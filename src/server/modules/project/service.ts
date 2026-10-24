@@ -10,7 +10,7 @@ import { ProjectDocSchema, SceneDocSchema, type ProjectDoc, type SceneDoc } from
 import { deleteProjectById, findProjectById, insertProject, listChosenSeoTitleTexts, listProjectSummaries, type ProjectSummaryRow } from './repo';
 import { normalizeTitle } from './title-search';
 import { DEFAULT_SCENE_TAIL_SEC, roundDurationSeconds } from '../../../contracts/scene-duration';
-import { DEFAULT_VOICE_SPEED, VoiceSpeedSchema } from '../../../contracts/voiceover';
+import { DEFAULT_COMMA_PAUSE_SEC, DEFAULT_SENTENCE_PAUSE_SEC, DEFAULT_VOICE_SPEED, VoicePauseSecSchema, VoiceSpeedSchema } from '../../../contracts/voiceover';
 import { getDefaultAiModelId, isAiModelForProvider } from '../../../contracts/ai-models';
 import { activeScenes, isSceneActive } from '../../../contracts/scene-active';
 import { pickShortsWindows, sameShortsWindowFields } from '../../../contracts/seo-shorts';
@@ -53,6 +53,8 @@ function toDetail(doc: ProjectDoc): ProjectDetail {
     parallax: doc.parallax,
     voiceoverVoice: doc.voiceoverVoice,
     voiceSpeed: doc.voiceSpeed,
+    sentencePauseSec: doc.sentencePauseSec,
+    commaPauseSec: doc.commaPauseSec,
     sceneTailSec: doc.sceneTailSec,
     sfxVolume: doc.sfxVolume,
     renderFileId: doc.renderFileId,
@@ -129,6 +131,8 @@ export async function createProject(input: CreateProjectRequest): Promise<Projec
     parallax: 'off',
     voiceoverVoice: input.voiceoverVoice ?? 'Truc Ly',
     voiceSpeed: input.voiceSpeed ?? DEFAULT_VOICE_SPEED,
+    sentencePauseSec: input.sentencePauseSec ?? DEFAULT_SENTENCE_PAUSE_SEC,
+    commaPauseSec: input.commaPauseSec ?? DEFAULT_COMMA_PAUSE_SEC,
     sceneTailSec: DEFAULT_SCENE_TAIL_SEC,
     sfxVolume: 0.5,
     renderFileId: input.renderFileId ?? null,
@@ -675,6 +679,15 @@ export async function setProjectVoiceSpeed(id: string, voiceSpeed: number): Prom
   await updateProject(id, { voiceSpeed: VoiceSpeedSchema.parse(voiceSpeed) });
   return getProject(id);
 }
+
+export async function setProjectVoicePauses(id: string, sentencePauseSec: number, commaPauseSec: number): Promise<ProjectDetail> {
+  await updateProject(id, {
+    sentencePauseSec: VoicePauseSecSchema.parse(sentencePauseSec),
+    commaPauseSec: VoicePauseSecSchema.parse(commaPauseSec),
+  });
+  return getProject(id);
+}
+
 
 export async function setProjectAiProvider(id: string, aiProvider: AiProvider, aiModel?: string): Promise<ProjectDetail> {
   const current = await getProject(id);

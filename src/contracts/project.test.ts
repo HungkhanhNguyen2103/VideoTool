@@ -43,6 +43,25 @@ describe('voice speed project field', () => {
   });
 });
 
+describe('voice pause project fields', () => {
+  it('uses approved pause defaults for new projects and safe defaults for legacy details', () => {
+    expect(CreateProjectRequestSchema.parse(validCreateInput)).toMatchObject({ sentencePauseSec: 0.35, commaPauseSec: 0.15 });
+    const legacyDetail = {
+      id: 'project-1', title: 'Project', status: 'draft', language: 'vi', brief: '', referencesText: '',
+      scriptPresetId: 'documentary', targetDurationSec: 60, chapterCount: null, voiceId: null,
+      renderSettings: { aspect: '16:9', width: 1920, height: 1080, fps: 30 }, scenes: [], version: 1,
+      createdAt: '2026-10-21T00:00:00.000Z', updatedAt: '2026-10-21T00:00:00.000Z',
+    };
+    expect(ProjectDetailSchema.parse(legacyDetail)).toMatchObject({ sentencePauseSec: 0, commaPauseSec: 0 });
+  });
+
+  it('accepts pause values in 0.05 steps and rejects values outside bounds or steps', () => {
+    expect(CreateProjectRequestSchema.parse({ ...validCreateInput, sentencePauseSec: 1.5, commaPauseSec: 0 }).sentencePauseSec).toBe(1.5);
+    expect(() => CreateProjectRequestSchema.parse({ ...validCreateInput, sentencePauseSec: 1.55 })).toThrow();
+    expect(() => CreateProjectRequestSchema.parse({ ...validCreateInput, commaPauseSec: 0.11 })).toThrow();
+  });
+});
+
 describe('project channel field', () => {
   it('defaults new, legacy detail, and legacy summary payloads to no channel', () => {
     expect(CreateProjectRequestSchema.parse(validCreateInput).channelId).toBeNull();

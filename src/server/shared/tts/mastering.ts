@@ -60,6 +60,23 @@ export async function masterAudio(buffer: Buffer, speed = 1): Promise<Buffer> {
   }
 }
 
+/** Applies only the requested tempo, leaving the one loudness pass for post-pause mastering. */
+export async function applyTempoOnly(buffer: Buffer, speed: number): Promise<Buffer> {
+  const config = loadConfig();
+  const directory = await mkdtemp(path.join(tmpdir(), 'video-tool-tempo-'));
+  const input = path.join(directory, 'input.wav');
+  const output = path.join(directory, 'tempo.wav');
+  try {
+    await writeFile(input, buffer);
+    await runProcess(config.FFMPEG_PATH, [
+      '-y', '-i', input, '-af', atempoFilterChain(speed), '-ac', '1', '-ar', '48000', '-c:a', 'pcm_s16le', output,
+    ]);
+    return await readFile(output);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
 export async function probeAudioDuration(buffer: Buffer): Promise<number> {
   const config = loadConfig();
   const directory = await mkdtemp(path.join(tmpdir(), 'video-tool-probe-'));

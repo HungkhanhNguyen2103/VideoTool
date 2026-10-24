@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { assertSceneActive, getProject, setProjectFilmLook, setProjectKeywordPopups, setProjectParallax, setProjectPopupDensity, setProjectRenderEngine, setProjectSceneActive, setProjectSceneTailSec, setProjectSfxVolume, setProjectTransitionStyle, setProjectVoiceSpeed } from '../project';
+import { assertSceneActive, getProject, setProjectFilmLook, setProjectKeywordPopups, setProjectParallax, setProjectPopupDensity, setProjectRenderEngine, setProjectSceneActive, setProjectSceneTailSec, setProjectSfxVolume, setProjectTransitionStyle, setProjectVoicePauses, setProjectVoiceSpeed } from '../project';
 import { FILM_LOOK_STYLES, PARALLAX_STYLES, RENDER_ENGINES, SfxVolumeSchema, TRANSITION_STYLES } from '../../../contracts/project';
 import { POPUP_DENSITIES, PopupBackendSchema } from '../../../contracts/popup-analysis';
 import { isAiModelForProvider } from '../../../contracts/ai-models';
 import { SceneTailSecSchema } from '../../../contracts/scene-duration';
-import { VoiceSpeedSchema } from '../../../contracts/voiceover';
+import { VoicePauseSecValueSchema, VoiceSpeedSchema } from '../../../contracts/voiceover';
 import { getActiveJobByType, getActiveJobDetailsByType } from '../job';
 import { AppError } from '../../shared/errors';
 import { uploadLogo } from '../../shared/upload';
@@ -47,6 +47,7 @@ const ParallaxSchema = z.object({ style: z.enum(PARALLAX_STYLES) }).strict();
 const SceneTailSchema = z.object({ sceneTailSec: SceneTailSecSchema }).strict();
 const SfxVolumeSettingSchema = z.object({ sfxVolume: SfxVolumeSchema }).strict();
 const VoiceSpeedSettingSchema = z.object({ voiceSpeed: VoiceSpeedSchema }).strict();
+const VoicePauseSettingSchema = z.object({ sentencePauseSec: VoicePauseSecValueSchema, commaPauseSec: VoicePauseSecValueSchema }).strict();
 const GenerateVoiceoverSchema = z.object({ startSceneId: z.string().trim().min(1).optional() }).strict();
 const GenerateSfxSchema = z.object({ onlyMissing: z.boolean().optional().default(false) }).strict();
 const RenderSchema = z.object({ draft: z.boolean().optional().default(false) }).strict();
@@ -272,6 +273,12 @@ export function createVideoRouter(options: { enqueueJob: EnqueueVideoJob; analyz
     const { voiceSpeed } = VoiceSpeedSettingSchema.parse(req.body);
     res.json(await setProjectVoiceSpeed(req.params.id, voiceSpeed));
   });
+
+  router.patch('/:id/voice-pauses', async (req, res) => {
+    const { sentencePauseSec, commaPauseSec } = VoicePauseSettingSchema.parse(req.body);
+    res.json(await setProjectVoicePauses(req.params.id, sentencePauseSec, commaPauseSec));
+  });
+
 
   router.post('/:id/scenes/recompute-durations', async (req, res) => {
     const project = await getProject(req.params.id);

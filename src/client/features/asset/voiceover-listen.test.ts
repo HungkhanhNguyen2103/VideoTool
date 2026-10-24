@@ -19,7 +19,7 @@ import {
 } from './voiceover-listen';
 
 const project = { voiceoverVoice: 'vi-female', voiceSpeed: 1 };
-const readyScene = { narration: 'Narration', audioFileId: 'file-1', voiceoverInput: { voice: 'vi-female', speed: 1, narrationHash: hashNarration('Narration') } };
+const readyScene = { narration: 'Narration', audioFileId: 'file-1', voiceoverInput: { voice: 'vi-female', speed: 1, sentencePauseSec: 0, commaPauseSec: 0, narrationHash: hashNarration('Narration') } };
 
 describe('voiceover listen state', () => {
   it('builds an active-only queue and keeps original scene numbers', () => {
@@ -46,7 +46,7 @@ describe('voiceover listen state', () => {
   it('blocks missing and stale voiceovers before playback', () => {
     expect(voiceoverSceneStatus({ narration: 'Narration', audioFileId: null, voiceoverInput: null }, project)).toBe('missing');
     expect(voiceoverSceneStatus({ narration: 'Narration', audioFileId: 'file-1', voiceoverInput: null }, project)).toBe('stale');
-    expect(voiceoverSceneStatus({ narration: 'Narration', audioFileId: 'file-1', voiceoverInput: { voice: 'vi-female', speed: 1.2, narrationHash: hashNarration('Narration') } }, project)).toBe('stale');
+    expect(voiceoverSceneStatus({ narration: 'Narration', audioFileId: 'file-1', voiceoverInput: { voice: 'vi-female', speed: 1.2, sentencePauseSec: 0, commaPauseSec: 0, narrationHash: hashNarration('Narration') } }, project)).toBe('stale');
     expect(voiceoverSceneStatus({ ...readyScene, narration: 'Edited narration' }, project)).toBe('stale');
     expect(isVoiceoverFresh(readyScene, project)).toBe(true);
   });

@@ -168,6 +168,12 @@ export function setVoiceSpeed(projectId: string, voiceSpeed: number): Promise<Pr
   });
 }
 
+export function setVoicePauses(projectId: string, sentencePauseSec: number, commaPauseSec: number): Promise<ProjectDetail> {
+  return apiRequest(`/api/project/${encodeURIComponent(projectId)}/voice-pauses`, ProjectDetailSchema, {
+    method: 'PATCH', body: { sentencePauseSec, commaPauseSec },
+  });
+}
+
 export function recomputeSceneDurations(projectId: string): Promise<RecomputeSceneDurationsResult> {
   return apiRequest(`/api/project/${encodeURIComponent(projectId)}/scenes/recompute-durations`, RecomputeSceneDurationsResultSchema, { method: 'POST' });
 }

@@ -38,6 +38,7 @@ export {
   setProjectSceneTailSec,
   setProjectSfxVolume,
   setProjectVoiceSpeed,
+  setProjectVoicePauses,
   setProjectRenderEngine,
   setProjectAiProvider,
   setProjectChannel,

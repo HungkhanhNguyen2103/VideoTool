@@ -1,5 +1,6 @@
 import type { TtsOptions } from '../../shared/tts';
-import { getTtsClient, masterAudio, probeAudioDuration } from '../../shared/tts';
+import { applyTempoOnly, getTtsClient, masterAudio, probeAudioDuration } from '../../shared/tts';
+import { requestWhisperAlignment } from '../../shared/tts/align';
 import { createFileStoreService } from '../file-store';
 import { assertSceneActive, getProject, patchProjectScene } from '../project';
 import type { SceneDoc } from '../project';
@@ -9,6 +10,8 @@ import { durationWithTail } from '../../../contracts/scene-duration';
 import { hashNarration } from '../../../contracts/name-keywords';
 import { DEFAULT_VOICE_SPEED } from '../../../contracts/voiceover';
 import { alignSceneWordTimings } from './word-timing-service';
+import { alignNarrationWords } from './word-alignment';
+import { buildPausePlan, insertFadedPausesIntoPcm16MonoWav } from '../../shared/tts/pause-planning';
 import { activeScenes, countInactiveScenes } from '../../../contracts/scene-active';
 
 let storeFile = createFileStoreService('./data/files').storeFile;
@@ -18,6 +21,15 @@ export function configureVideoTts(filesDir: string): void {
 }
 
 export async function generateSceneVoiceover(projectId: string, sceneId: string, options: TtsOptions = {}): Promise<SceneDoc> {
+  const result = await generateSceneVoiceoverWithPauseSummary(projectId, sceneId, options);
+  return result.scene;
+}
+
+async function generateSceneVoiceoverWithPauseSummary(
+  projectId: string,
+  sceneId: string,
+  options: TtsOptions = {},
+): Promise<{ scene: SceneDoc; pausesInserted: number; pausesSkipped: number }> {
   const project = await getProject(projectId);
   const scene = project.scenes.find((candidate) => candidate.id === sceneId);
   if (!scene) throw new NotFound('Không tìm thấy cảnh.');
@@ -29,12 +41,33 @@ export async function generateSceneVoiceover(projectId: string, sceneId: string,
 
   const speed = options.speed ?? project.voiceSpeed ?? DEFAULT_VOICE_SPEED;
   const voice = options.voice ?? project.voiceoverVoice;
+  const sentencePauseSec = project.sentencePauseSec ?? 0;
+  const commaPauseSec = project.commaPauseSec ?? 0;
+  let pausesInserted = 0;
+  let pausesSkipped = 0;
   const raw = await getTtsClient().synthesize(scene.narration, {
     ...options,
     voice,
     speed,
   });
-  const mastered = await masterAudio(raw, speed);
+  let mastered: Buffer;
+  if (sentencePauseSec > 0 || commaPauseSec > 0) {
+    const tempoAudio = await applyTempoOnly(raw, speed);
+    const tempoDurationSec = await probeAudioDuration(tempoAudio);
+    const whisperWords = await requestWhisperAlignment(tempoAudio, scene.narration);
+    const preliminary = alignNarrationWords(scene.narration, whisperWords, tempoDurationSec);
+    if (!preliminary.words) {
+      throw new AppError(`Căn chỉnh khoảng lặng cho scene ${sceneNumber} thất bại; đặt cả hai khoảng nghỉ về 0 để tạo voice không có khoảng nghỉ. Lý do: ${preliminary.reason}`, 502, 'VOICEOVER_PAUSE_ALIGNMENT_FAILED');
+    }
+    const pausePlan = buildPausePlan(preliminary.words, 1, sentencePauseSec, commaPauseSec);
+    const insertion = insertFadedPausesIntoPcm16MonoWav(tempoAudio, pausePlan.targets, 10);
+    pausesInserted = insertion.placements.length;
+    pausesSkipped = pausePlan.skipped.length + insertion.skipped.length;
+    mastered = await masterAudio(insertion.wav, 1);
+  } else {
+    mastered = await masterAudio(raw, speed);
+  }
+  logger.info(`Voiceover scene ${sceneNumber}: pauses placed=${pausesInserted}, skipped=${pausesSkipped}.`);
   const voiceoverDurationSec = await probeAudioDuration(mastered);
   const durationSec = durationWithTail(voiceoverDurationSec, project.sceneTailSec);
   const stored = await storeFile({
@@ -48,15 +81,17 @@ export async function generateSceneVoiceover(projectId: string, sceneId: string,
     audioFileId: stored.id,
     voiceoverDurationSec,
     durationSec,
-    voiceoverInput: { voice, speed, narrationHash: hashNarration(scene.narration) },
+    voiceoverInput: { voice, speed, sentencePauseSec, commaPauseSec, narrationHash: hashNarration(scene.narration) },
   }, project.version);
   const updatedScene = updated.scenes.find((candidate) => candidate.id === sceneId)!;
   await alignSceneWordTimings(projectId, updatedScene, mastered);
-  return updatedScene;
+  return { scene: updatedScene, pausesInserted, pausesSkipped };
 }
 
 export type VoiceoverBatchResult = {
   generated: number;
+  pausesInserted: number;
+  pausesSkipped: number;
   skippedSceneNumbers: number[];
   failedSceneNumbers: number[];
   skippedInactive: number;
@@ -77,6 +112,8 @@ export async function generateProjectVoiceovers(
   const failed: number[] = [];
   const skipped: number[] = [];
   let generated = 0;
+  let pausesInserted = 0;
+  let pausesSkipped = 0;
   const startIndex = options.startSceneId === undefined ? 0 : project.scenes.findIndex((scene) => scene.id === options.startSceneId);
   if (startIndex < 0) throw new AppError('Không tìm thấy scene bắt đầu voiceover.', 400, 'VOICEOVER_START_SCENE_NOT_FOUND');
   if (options.startSceneId !== undefined) assertSceneActive(project.scenes[startIndex]!);
@@ -86,12 +123,12 @@ export async function generateProjectVoiceovers(
   if (scenesToProcess.length === 0) {
     await appendLog(`Không có scene nào đang bật để tạo voiceover; skippedInactive: ${skippedInactive}.`);
     await reportProgress(100);
-    return { generated, skippedSceneNumbers: skipped, failedSceneNumbers: failed, skippedInactive };
+    return { generated, pausesInserted, pausesSkipped, skippedSceneNumbers: skipped, failedSceneNumbers: failed, skippedInactive };
   }
   for (const [activeIndex, { scene, index }] of scenesToProcess.entries()) {
     if (options.isCancelled && await options.isCancelled()) {
       await appendLog(`Voiceover cancelled after ${generated} scenes; skippedInactive: ${skippedInactive}.`);
-      return { generated, skippedSceneNumbers: skipped, failedSceneNumbers: failed, skippedInactive };
+      return { generated, pausesInserted, pausesSkipped, skippedSceneNumbers: skipped, failedSceneNumbers: failed, skippedInactive };
     }
     const sceneNumber = index + 1;
     if (!scene.narration.trim()) {
@@ -102,8 +139,10 @@ export async function generateProjectVoiceovers(
     }
     await appendLog(`Generating voiceover for scene ${sceneNumber}/${project.scenes.length}…`);
     try {
-      await generateSceneVoiceover(projectId, scene.id);
+      const result = await generateSceneVoiceoverWithPauseSummary(projectId, scene.id);
       generated += 1;
+      pausesInserted += result.pausesInserted;
+      pausesSkipped += result.pausesSkipped;
     } catch (error) {
       failed.push(sceneNumber);
       const message = error instanceof Error ? error.message : String(error);
@@ -117,5 +156,5 @@ export async function generateProjectVoiceovers(
     ? `Voiceover done for ${generated} scenes; skipped ${skipped.length} scenes with no narration (scene numbers ${skipped.join(', ')}).`
     : `Voiceover done for ${generated} scenes; skipped 0 scenes with no narration.`;
   await appendLog(`${summary} skippedInactive: ${skippedInactive}.`);
-  return { generated, skippedSceneNumbers: skipped, failedSceneNumbers: failed, skippedInactive };
+  return { generated, pausesInserted, pausesSkipped, skippedSceneNumbers: skipped, failedSceneNumbers: failed, skippedInactive };
 }

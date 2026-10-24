@@ -16,7 +16,7 @@ const scene = (id: string, narration: string, audioFileId: string | null, speed 
   assetFileId: null,
   audioFileId,
   voiceoverDurationSec: audioFileId ? 1.8 : null,
-  voiceoverInput: audioFileId ? { voice: 'vi-female', speed, narrationHash: hashNarration(narration) } : null,
+  voiceoverInput: audioFileId ? { voice: 'vi-female', speed, sentencePauseSec: 0, commaPauseSec: 0, narrationHash: hashNarration(narration) } : null,
   wordTimings: null,
   sfxPrompt: '',
   motionPrompt: '',
