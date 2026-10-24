@@ -67,6 +67,10 @@ describe('ProjectDocSchema visual style compatibility', () => {
     expect(ProjectDocSchema.parse(validLegacyDoc).voiceSpeed).toBe(1);
   });
 
+  it('defaults legacy project documents to no added sentence or comma pauses', () => {
+    expect(ProjectDocSchema.parse(validLegacyDoc)).toMatchObject({ sentencePauseSec: 0, commaPauseSec: 0 });
+  });
+
   it('accepts hundredth-precision SFX volume values including the Studio 0.05 steps', () => {
     for (const value of [0.1, 0.15, 0.2, 0.35, 0.55, 0.95, 1]) expect(SfxVolumeSchema.parse(value)).toBe(value);
   });

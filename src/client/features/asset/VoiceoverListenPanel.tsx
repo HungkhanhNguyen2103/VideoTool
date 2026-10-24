@@ -25,7 +25,7 @@ import {
 
 type VoiceoverListenPanelProps = {
   scenes: Scene[];
-  project: Pick<ProjectDetail, 'id' | 'voiceoverVoice' | 'voiceSpeed' | 'sceneTailSec'>;
+  project: Pick<ProjectDetail, 'id' | 'voiceoverVoice' | 'voiceSpeed' | 'sceneTailSec'> & Partial<Pick<ProjectDetail, 'sentencePauseSec' | 'commaPauseSec'>>;
   sceneTailInput: string;
   audioUrls: Record<string, string>;
   reloadVersions: Record<string, number>;

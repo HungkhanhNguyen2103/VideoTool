@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 vi.mock('node:child_process', () => ({ spawn: vi.fn() }));
 import { spawn } from 'node:child_process';
 import { createVieneuClient } from './vieneu';
-import { atempoFilterChain, audioMasteringFilter, masterAudio, probeAudioDuration } from './mastering';
+import { applyTempoOnly, atempoFilterChain, audioMasteringFilter, masterAudio, probeAudioDuration } from './mastering';
 
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
@@ -94,6 +94,21 @@ describe('VieNeu TTS client', () => {
 });
 
 describe('audio mastering and probing', () => {
+  it('applies tempo without loudness normalization before pause insertion', async () => {
+    const spawnMock = vi.mocked(spawn).mockImplementation(() => {
+      const process = new EventEmitter();
+      queueMicrotask(() => process.emit('error', new Error('ffmpeg missing')));
+      return process as never;
+    });
+
+    await expect(applyTempoOnly(Buffer.from('raw-wav'), 0.9)).rejects.toThrow('ffmpeg missing');
+
+    const ffmpegArgs = spawnMock.mock.calls[0]?.[1] as readonly string[];
+    expect(ffmpegArgs).toContain('atempo=0.9');
+    expect(ffmpegArgs.join(',')).not.toContain('loudnorm=');
+    expect(ffmpegArgs).toContain('48000');
+  });
+
   it('applies pitch-preserving tempo and chains filters outside FFmpeg limits', () => {
     expect(audioMasteringFilter(1)).toContain('loudnorm=');
     expect(audioMasteringFilter(1.2)).toContain('atempo=1.2');
