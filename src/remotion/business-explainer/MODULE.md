@@ -27,6 +27,8 @@ Rights status is conservative: any status cell containing `PLACEHOLDER` is a pla
 
 - `--draft` permits `PLACEHOLDER` rights rows and burns `NHAP NOI BO` into every frame.
 - `--final` requires every referenced image and mascot pose to have a `CLEARED` rights row. A missing, placeholder, or otherwise uncleared row refuses before the renderer writes an MP4.
+- Draft rendering sets `videoBitrate` to the named `BUSINESS_EXPLAINER_DRAFT_VIDEO_BITRATE` constant (`8M`), omits CRF, and requests `hardwareAcceleration: if-possible`. Remotion 4.0.527 uses `h264_nvenc` when its encoder probe finds it; otherwise it falls back to `libx264`. The CLI observes the resolved FFmpeg encoder argument through a pass-through `ffmpegOverride`, then logs `Encoder used: <name>` or an `UNKNOWN` reason if Remotion exposes no encoder argument. A draft that resolves to `libx264` logs the software fallback. This fallback covers Remotion's encoder-probe decision only; it does not retry if NVENC fails to open during encoding. In that case the render exits with code 1 and logs `Encoder attempted: <name>` or `UNKNOWN` if no encoder was observed.
+- Final rendering keeps `crf: 22` and omits `videoBitrate`; Remotion disables hardware encoding when CRF is explicit. The start log records mode, bitrate, CRF, and hardware-acceleration policy.
 - `--out <path>` overrides the MP4 path. A relative override is resolved from the current working directory.
 
 The renderer stages the run's referenced assets and audio in a temporary public directory. It also stages the shared Be Vietnam Pro font and its OFL text. Word timings are embedded in Remotion input props; the rights markdown is validated locally and is not staged. The temporary directory is removed when the command ends.

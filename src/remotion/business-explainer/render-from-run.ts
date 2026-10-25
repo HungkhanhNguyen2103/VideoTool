@@ -18,6 +18,7 @@ import { REMOTION_CHROMIUM_OPTIONS } from '../remotion-options';
 
 const MODULE_DIRECTORY = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(MODULE_DIRECTORY, '../../..');
+const BUSINESS_EXPLAINER_DRAFT_VIDEO_BITRATE = '8M';
 
 type FfprobeStream = {
   codec_type?: string;
@@ -154,6 +155,16 @@ function megabytes(bytes: number): string {
   return (bytes / (1024 * 1024)).toFixed(2);
 }
 
+function videoEncoderFromFfmpegArgs(args: ReadonlyArray<string>): string | null {
+  let encoder: string | null = null;
+  for (let index = 0; index < args.length - 1; index += 1) {
+    if (args[index] === '-c:v' || args[index] === '-codec:v' || args[index] === '-vcodec') {
+      encoder = args[index + 1] ?? null;
+    }
+  }
+  return encoder;
+}
+
 function errorResult(error: unknown): { exitCode: 1 | 2 | 3; message: string } {
   const message = error instanceof Error ? error.message : String(error);
   if (error instanceof RightsRefusalError) return { exitCode: 3, message };
@@ -233,6 +244,15 @@ export async function executeRender(args: ReadonlyArray<string>, dependencies: R
       effectiveDurationSec = Math.min(loaded.audioDurationSec, frameCount / composition.fps);
     }
 
+    const modeEncodingOptions: Pick<RenderMediaOptions, 'crf' | 'videoBitrate'> = options.mode === 'draft'
+      ? { videoBitrate: BUSINESS_EXPLAINER_DRAFT_VIDEO_BITRATE }
+      : { crf: 22 };
+    const observedVideoEncoders = new Set<string>();
+    const observeFfmpegArgs: NonNullable<RenderMediaOptions['ffmpegOverride']> = ({ args }) => {
+      const encoder = videoEncoderFromFfmpegArgs(args);
+      if (encoder && encoder.toLowerCase() !== 'copy') observedVideoEncoders.add(encoder);
+      return args;
+    };
     const renderMediaOptions: RenderMediaOptions = {
       serveUrl,
       composition,
@@ -240,23 +260,25 @@ export async function executeRender(args: ReadonlyArray<string>, dependencies: R
       codec: 'h264',
       audioCodec: 'aac',
       audioBitrate: '192k',
-      crf: 22,
+      ...modeEncodingOptions,
       ...(frameRange ? { frameRange } : {}),
       ...(options.concurrency === undefined ? {} : { concurrency: options.concurrency }),
       outputLocation: outputPath,
       chromiumOptions: REMOTION_CHROMIUM_OPTIONS,
       hardwareAcceleration: 'if-possible',
       ...dependencies.renderMediaOptions,
+      ffmpegOverride: observeFfmpegArgs,
     };
     const concurrencySetting = options.concurrency === undefined ? 'default' : String(options.concurrency);
     const frameRangeSetting = frameRange ? `${frameRange[0]}-${frameRange[1]}` : 'full';
     const hardwareAcceleration = renderMediaOptions.hardwareAcceleration ?? 'if-possible';
     const crf = renderMediaOptions.crf;
-    const encoderNote = hardwareAcceleration === 'if-possible' && crf !== null && crf !== undefined
-      ? `NVENC auto-disabled by CRF ${crf}; expected software encoder libx264.`
-      : `Hardware encoder requested with ${hardwareAcceleration}; confirm the selected encoder from renderer logs and GPU samples.`;
+    const videoBitrate = renderMediaOptions.videoBitrate;
+    const encoderPolicy = options.mode === 'draft'
+      ? 'NVENC preferred; software fallback allowed.'
+      : 'CRF disables hardware acceleration in Remotion.';
     writeLog(`Render settings: gl=${REMOTION_CHROMIUM_OPTIONS.gl}, concurrency=${concurrencySetting}, hardwareAcceleration=${hardwareAcceleration}, scale=1, frameRange=${frameRangeSetting}.`);
-    writeLog(`Encoder settings: codec=h264, crf=${crf ?? 'none'}, videoBitrate=${renderMediaOptions.videoBitrate ?? 'default'}; ${encoderNote}`);
+    writeLog(`Encoder policy: mode=${options.mode}, videoBitrate=${videoBitrate ?? 'none'}, crf=${crf ?? 'none'}, hardwareAcceleration=${hardwareAcceleration}; ${encoderPolicy}`);
     writeLog('Peak RSS metric: Node process RSS sampled every 500 ms; Chromium and FFmpeg child-process RSS is excluded.');
 
     const renderStartedAt = performance.now();
@@ -294,7 +316,26 @@ export async function executeRender(args: ReadonlyArray<string>, dependencies: R
       logProgress();
     };
     progressTimer = setInterval(logProgress, 1000);
-    await (dependencies.renderMedia ?? renderMedia)(renderMediaOptions);
+    try {
+      await (dependencies.renderMedia ?? renderMedia)(renderMediaOptions);
+    } catch (renderError) {
+      const attemptedEncoders = [...observedVideoEncoders];
+      if (attemptedEncoders.length === 0) {
+        writeLog('Encoder attempted: UNKNOWN (Remotion did not expose a video encoder argument through ffmpegOverride before the render failed).');
+      } else {
+        writeLog('Encoder attempted: ' + attemptedEncoders.join(', '));
+      }
+      throw renderError;
+    }
+    const usedEncoders = [...observedVideoEncoders];
+    if (usedEncoders.length === 0) {
+      writeLog('Encoder used: UNKNOWN (Remotion did not expose a video encoder argument through ffmpegOverride).');
+    } else {
+      writeLog(`Encoder used: ${usedEncoders.join(', ')}`);
+    }
+    if (options.mode === 'draft' && usedEncoders.includes('libx264') && !usedEncoders.includes('h264_nvenc')) {
+      writeLog('Draft software fallback: Remotion selected libx264 because h264_nvenc was unavailable to its encoder probe.');
+    }
     recordMemory();
     clearInterval(memoryTimer);
     memoryTimer = undefined;

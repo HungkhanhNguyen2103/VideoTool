@@ -181,7 +181,8 @@ describe('executeRender', () => {
       const runDir = await createRun('CLEARED');
       const logs: string[] = [];
       let nowMs = 0;
-      const renderMedia = vi.fn(async () => {
+      const renderMedia = vi.fn(async (renderOptions: RenderMediaOptions) => {
+        renderOptions.ffmpegOverride?.({ type: 'pre-stitcher', args: ['-c:v', 'h264_nvenc'] });
         nowMs = 30_000;
         await vi.advanceTimersByTimeAsync(1_000);
         throw new Error('mock render rejection');
@@ -198,6 +199,7 @@ describe('executeRender', () => {
       });
 
       expect(result).toMatchObject({ exitCode: 1, message: 'mock render rejection' });
+      expect(logs).toContain('Encoder attempted: h264_nvenc');
       expect(vi.getTimerCount()).toBe(0);
       const logCountAfterFailure = logs.length;
       nowMs += 30_000;
@@ -228,6 +230,159 @@ describe('executeRender', () => {
     expect(renderMedia).not.toHaveBeenCalled();
   });
 
+  it('uses the draft bitrate without CRF and logs the draft encoder policy', async () => {
+    const runDir = await createRun('CLEARED');
+    const logs: string[] = [];
+    let renderedOptions: RenderMediaOptions | undefined;
+    const renderMedia = vi.fn(async (options: RenderMediaOptions) => {
+      renderedOptions = options;
+      await mkdir(path.dirname(options.outputLocation!), { recursive: true });
+      await writeFile(options.outputLocation!, 'draft bitrate mock video');
+      return {} as never;
+    });
+    const result = await executeRender(['--run-dir', runDir, '--draft'], {
+      probeAudioDuration: async () => 2,
+      probeRenderedVideo: async () => ({
+        videoCodec: 'h264', audioCodec: 'aac', width: 1920, height: 1080, fps: 30,
+        videoDurationSec: 2, audioDurationSec: 2, containerDurationSec: 2,
+      }),
+      bundle: async () => 'mock-serve-url',
+      selectComposition: async () => ({
+        id: 'BusinessExplainer', width: 1920, height: 1080, fps: 30, durationInFrames: 60,
+      } as never),
+      renderMedia: renderMedia as unknown as NonNullable<RenderDependencies['renderMedia']>,
+      writeLog: (line: string) => logs.push(line),
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(renderedOptions).toMatchObject({ videoBitrate: '8M', hardwareAcceleration: 'if-possible' });
+    expect(renderedOptions).not.toHaveProperty('crf');
+    expect(logs.some((line) => line.includes('Encoder policy: mode=draft')
+      && line.includes('videoBitrate=8M') && line.includes('NVENC preferred'))).toBe(true);
+    expect(logs.some((line) => line.startsWith('Encoder used: UNKNOWN (') && line.endsWith(').'))).toBe(true);
+  });
+
+  it('keeps CRF 22 without video bitrate for final mode', async () => {
+    const runDir = await createRun('CLEARED');
+    const logs: string[] = [];
+    let renderedOptions: RenderMediaOptions | undefined;
+    const renderMedia = vi.fn(async (options: RenderMediaOptions) => {
+      renderedOptions = options;
+      await mkdir(path.dirname(options.outputLocation!), { recursive: true });
+      await writeFile(options.outputLocation!, 'final crf mock video');
+      return {} as never;
+    });
+    const result = await executeRender(['--run-dir', runDir, '--final'], {
+      probeAudioDuration: async () => 2,
+      probeRenderedVideo: async () => ({
+        videoCodec: 'h264', audioCodec: 'aac', width: 1920, height: 1080, fps: 30,
+        videoDurationSec: 2, audioDurationSec: 2, containerDurationSec: 2,
+      }),
+      bundle: async () => 'mock-serve-url',
+      selectComposition: async () => ({
+        id: 'BusinessExplainer', width: 1920, height: 1080, fps: 30, durationInFrames: 60,
+      } as never),
+      renderMedia: renderMedia as unknown as NonNullable<RenderDependencies['renderMedia']>,
+      writeLog: (line: string) => logs.push(line),
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(renderedOptions).toMatchObject({ crf: 22, hardwareAcceleration: 'if-possible' });
+    expect(renderedOptions).not.toHaveProperty('videoBitrate');
+    expect(logs.some((line) => line.includes('Encoder policy: mode=final')
+      && line.includes('crf=22') && line.includes('CRF disables hardware acceleration'))).toBe(true);
+  });
+
+  it('logs the actual FFmpeg encoder from a pure pass-through observer', async () => {
+    const runDir = await createRun('CLEARED');
+    const logs: string[] = [];
+    const encodedArgs = ['-c:v', 'h264_nvenc'];
+    const muxArgs = ['-c:v', 'copy'];
+    const renderMedia = vi.fn(async (options: RenderMediaOptions) => {
+      expect(options.ffmpegOverride).toBeDefined();
+      expect(options.ffmpegOverride!({ type: 'pre-stitcher', args: encodedArgs })).toBe(encodedArgs);
+      expect(options.ffmpegOverride!({ type: 'stitcher', args: muxArgs })).toBe(muxArgs);
+      await mkdir(path.dirname(options.outputLocation!), { recursive: true });
+      await writeFile(options.outputLocation!, 'encoder observer mock video');
+      return {} as never;
+    });
+    const result = await executeRender(['--run-dir', runDir, '--draft'], {
+      probeAudioDuration: async () => 2,
+      probeRenderedVideo: async () => ({
+        videoCodec: 'h264', audioCodec: 'aac', width: 1920, height: 1080, fps: 30,
+        videoDurationSec: 2, audioDurationSec: 2, containerDurationSec: 2,
+      }),
+      bundle: async () => 'mock-serve-url',
+      selectComposition: async () => ({
+        id: 'BusinessExplainer', width: 1920, height: 1080, fps: 30, durationInFrames: 60,
+      } as never),
+      renderMedia: renderMedia as unknown as NonNullable<RenderDependencies['renderMedia']>,
+      writeLog: (line: string) => logs.push(line),
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(logs).toContain('Encoder used: h264_nvenc');
+    expect(logs.some((line) => line.includes('Draft software fallback'))).toBe(false);
+  });
+
+  it('selects the last video encoder option when FFmpeg args contain multiple codec options', async () => {
+    const runDir = await createRun('CLEARED');
+    const logs: string[] = [];
+    const encodedArgs = ['-vcodec', 'png', '-c:v', 'h264_nvenc'];
+    const renderMedia = vi.fn(async (options: RenderMediaOptions) => {
+      expect(options.ffmpegOverride?.({ type: 'pre-stitcher', args: encodedArgs })).toBe(encodedArgs);
+      await mkdir(path.dirname(options.outputLocation!), { recursive: true });
+      await writeFile(options.outputLocation!, 'multiple encoder options mock video');
+      return {} as never;
+    });
+    const result = await executeRender(['--run-dir', runDir, '--draft'], {
+      probeAudioDuration: async () => 2,
+      probeRenderedVideo: async () => ({
+        videoCodec: 'h264', audioCodec: 'aac', width: 1920, height: 1080, fps: 30,
+        videoDurationSec: 2, audioDurationSec: 2, containerDurationSec: 2,
+      }),
+      bundle: async () => 'mock-serve-url',
+      selectComposition: async () => ({
+        id: 'BusinessExplainer', width: 1920, height: 1080, fps: 30, durationInFrames: 60,
+      } as never),
+      renderMedia: renderMedia as unknown as NonNullable<RenderDependencies['renderMedia']>,
+      writeLog: (line: string) => logs.push(line),
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(logs).toContain('Encoder used: h264_nvenc');
+    expect(logs).not.toContain('Encoder used: png');
+  });
+
+  it('reports the software fallback when Remotion selects libx264 for draft', async () => {
+    const runDir = await createRun('CLEARED');
+    const logs: string[] = [];
+    const encoderArgs = ['-c:v', 'libx264'];
+    const renderMedia = vi.fn(async (options: RenderMediaOptions) => {
+      expect(options.ffmpegOverride?.({ type: 'stitcher', args: encoderArgs })).toBe(encoderArgs);
+      await mkdir(path.dirname(options.outputLocation!), { recursive: true });
+      await writeFile(options.outputLocation!, 'software fallback mock video');
+      return {} as never;
+    });
+    const result = await executeRender(['--run-dir', runDir, '--draft'], {
+      probeAudioDuration: async () => 2,
+      probeRenderedVideo: async () => ({
+        videoCodec: 'h264', audioCodec: 'aac', width: 1920, height: 1080, fps: 30,
+        videoDurationSec: 2, audioDurationSec: 2, containerDurationSec: 2,
+      }),
+      bundle: async () => 'mock-serve-url',
+      selectComposition: async () => ({
+        id: 'BusinessExplainer', width: 1920, height: 1080, fps: 30, durationInFrames: 60,
+      } as never),
+      renderMedia: renderMedia as unknown as NonNullable<RenderDependencies['renderMedia']>,
+      writeLog: (line: string) => logs.push(line),
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(logs).toContain('Encoder used: libx264');
+    expect(logs).toContain('Draft software fallback: Remotion selected libx264 because h264_nvenc was unavailable to its encoder probe.');
+  });
+
   it('bounds draft video and audio frames, passes GPU options, and logs progress from renderMedia', async () => {
     const runDir = await createRun('CLEARED');
     const logs: string[] = [];
@@ -240,17 +395,19 @@ describe('executeRender', () => {
     const renderMedia = vi.fn(async (options: RenderMediaOptions) => {
       renderedOptions = options;
       for (let tick = 0; tick < 20; tick += 1) {
-        const progress = 0.049 + (tick * 0.05);
-        const renderedFrames = Math.ceil(30 * progress);
-        options.onProgress?.({
-          progress,
-          renderedFrames,
-          encodedFrames: renderedFrames,
-          encodedDoneIn: 0,
-          renderedDoneIn: 0,
-          renderEstimatedTime: 0,
-          stitchStage: 'encoding',
-        });
+        const bucketProgress = 0.001 + (tick * 0.05);
+        for (const progress of [bucketProgress, bucketProgress + 0.02]) {
+          const renderedFrames = Math.ceil(30 * progress);
+          options.onProgress?.({
+            progress,
+            renderedFrames,
+            encodedFrames: renderedFrames,
+            encodedDoneIn: 0,
+            renderedDoneIn: 0,
+            renderEstimatedTime: 0,
+            stitchStage: 'encoding',
+          });
+        }
       }
       await mkdir(path.dirname(options.outputLocation!), { recursive: true });
       await writeFile(options.outputLocation!, 'bounded mock video');
@@ -275,13 +432,13 @@ describe('executeRender', () => {
     expect(renderedOptions).toMatchObject({
       frameRange: [0, 29],
       concurrency: 3,
-      crf: 22,
+      videoBitrate: '8M',
       hardwareAcceleration: 'if-possible',
       chromiumOptions: { gl: 'angle' },
     });
     expect(logs.some((line) => line.includes('Render settings: gl=angle')
       && line.includes('concurrency=3') && line.includes('frameRange=0-29'))).toBe(true);
-    expect(logs.some((line) => /Progress 9\.9%.*3\/30 frames.*elapsed .*frames\/s.*ETA .*peak Node RSS/.test(line))).toBe(true);
+    expect(logs.some((line) => /Progress 5\.1%.*2\/30 frames.*elapsed .*frames\/s.*ETA .*peak Node RSS/.test(line))).toBe(true);
     const progressLogs = logs.filter((line) => line.startsWith('Progress '));
     const progressBuckets = progressLogs.map((line) => Math.floor(Number(line.match(/^Progress ([\d.]+)%/)?.[1]) / 5));
     expect(progressLogs).toHaveLength(20);
