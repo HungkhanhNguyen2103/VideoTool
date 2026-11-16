@@ -7,6 +7,7 @@ import { ApiErrorBodySchema } from '../../../contracts/common';
 import type { PopupBackend, PopupDensity, PopupPlanPopup } from '../../../contracts/popup-analysis';
 import { ClaudeCliStatusSchema, type ClaudeCliStatus } from '../../../contracts/script';
 import { activeScenes } from '../../../contracts/scene-active';
+import { ImageGenerationEstimateSchema, type GenerateImagesRequest, type ImageGenerationEstimate, type ImageGenerationScope, type ImageProvider } from '../../../contracts/image-generation';
 
 const ImportResultSchema = ImportAssetsResultSchema;
 const FileListSchema = z.array(FileSummarySchema);
@@ -203,6 +204,15 @@ export function alignWordTimings(projectId: string): Promise<{ jobId: string }> 
 
 export function generateAllSfx(projectId: string, onlyMissing = false): Promise<{ jobId: string }> {
   return apiRequest(`/api/project/${encodeURIComponent(projectId)}/scenes/generate-all-sfx`, JobResponseSchema, { method: 'POST', body: { onlyMissing } });
+}
+
+export function generateAiImages(projectId: string, input: GenerateImagesRequest): Promise<{ jobId: string }> {
+  return apiRequest(`/api/project/${encodeURIComponent(projectId)}/scenes/generate-images`, JobResponseSchema, { method: 'POST', body: input });
+}
+
+export function estimateAiImages(projectId: string, input: { provider: ImageProvider; model: string; scope: ImageGenerationScope }): Promise<ImageGenerationEstimate> {
+  const query = new URLSearchParams({ provider: input.provider, model: input.model, scope: input.scope });
+  return apiRequest(`/api/project/${encodeURIComponent(projectId)}/scenes/generate-images/estimate?${query.toString()}`, ImageGenerationEstimateSchema);
 }
 
 export function generateDepthMaps(projectId: string): Promise<{ jobId: string }> {

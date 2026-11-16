@@ -15,6 +15,7 @@ import { CLAUDE_CLI_DEFAULT_MODEL } from '../contracts/claude-cli';
 import { isAiModelForProvider } from '../contracts/ai-models';
 import { AppError } from '../server/shared/errors';
 import { createClaudeCliChat } from '../server/shared/claude-cli/cli-chat';
+import { handleGenerateImages } from '../server/modules/asset';
 
 function projectIdFrom(job: { payload: unknown }): string {
   const projectId = (job.payload as { projectId?: unknown } | null)?.projectId;
@@ -172,6 +173,7 @@ export const jobHandlers: Record<string, JobHandler> = {
   'align-word-timings': handleAlignWordTimings,
   'analyze-popups': handleAnalyzePopups,
   'generate-all-sfx': handleGenerateAllSfx,
+  'generate-images': handleGenerateImages,
   'generate-depth-maps': handleGenerateDepthMaps,
   'generate-depth-map': handleGenerateDepthMap,
   'render-full-video': handleRenderFullVideo,

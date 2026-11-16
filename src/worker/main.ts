@@ -2,6 +2,9 @@ import { ConfigError, loadConfig } from '../server/config';
 import { closeDb, connectDb } from '../server/db/client';
 import { claimAndRun, recoverStaleJobs, type JobHandler } from '../server/modules/job';
 import { configureVideoModule } from '../server/modules/video';
+import { configureAssetModule } from '../server/modules/asset';
+import { configureFileStore, configureVisualStylePacks } from '../server/modules/file-store';
+import { enqueueJob, getActiveJobByType } from '../server/modules/job';
 import { logger } from '../server/shared/logger';
 
 export type WorkerLoopOptions = {
@@ -49,6 +52,13 @@ export function createWorkerLoop(options: WorkerLoopOptions) {
 async function main(): Promise<void> {
   const config = loadConfig();
   await connectDb(config.MONGODB_URI, config.MONGODB_DB);
+  configureFileStore(config.FILES_DIR);
+  configureVisualStylePacks(config.FILES_DIR);
+  // Worker cũng ghi ảnh cảnh (Tạo ảnh AI) nên cần cùng cấu hình kho tệp và hàng đợi depth map như web.
+  configureAssetModule(config.FILES_DIR, async (projectId, sceneId) => {
+    if (await getActiveJobByType(projectId, 'generate-depth-map', sceneId)) return;
+    await enqueueJob({ type: 'generate-depth-map', projectId, payload: { projectId, sceneId } });
+  });
   configureVideoModule(config.FILES_DIR, config.REMOTION_PUBLIC_DIR, config.REMOTION_CONCURRENCY, config.REMOTION_CRF);
   logger.info('worker started');
 

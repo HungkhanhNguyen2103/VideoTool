@@ -13,6 +13,11 @@ const STYLE_BLOCKS: Record<VisualStyleId, string> = {
   "strategic-map": "A 2D vector illustration with flat colors, bold clean outlines, flat lighting and minimal shadow; no photorealistic lighting, complex shading or gradients. Earth-tone terrain (greens, browns, tans, muted blues for water) and distinct solid colors for each faction. Simplified characters with highly exaggerated, readable facial expressions. No readable text or numbers, no logos.",
 };
 
+/** Đoạn mô tả phong cách chung của từng visual style (dùng khi tạo ảnh bằng API). */
+export function visualStyleBlock(styleId: VisualStyleId): string {
+  return STYLE_BLOCKS[styleId];
+}
+
 function slot(id: string, label: string, hint: string, styleBlock: string, subject: string): VisualStylePackSlot {
   return { id, label, hint, prompt: `${styleBlock} ${subject}` };
 }

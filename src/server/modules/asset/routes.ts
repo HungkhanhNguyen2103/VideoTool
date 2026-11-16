@@ -3,6 +3,9 @@ import { z } from 'zod';
 import { SceneAssetSlotSchema, VideoDistributionApplyRequestSchema, VideoDistributionRequestSchema } from '../../../contracts/asset';
 import { getProject, patchProjectScene, setProjectScenesAssetType } from '../project';
 import { AppError, FieldAppError } from '../../shared/errors';
+import { GenerateImagesRequestSchema } from '../../../contracts/image-generation';
+import { enqueueJob, getActiveJobByType } from '../job';
+import { assertImageProviderConfigured, estimateImageGeneration } from './image-job';
 import { uploadAssetZip, uploadSceneAssetFiles } from '../../shared/upload';
 import { applyVideoDistribution, exportScenesJson, fitSceneToClip, importAssetsFromZip, previewVideoDistribution, removeSceneAsset, requestDepthMapsForImageScenes, uploadSceneAssets } from './service';
 
@@ -27,6 +30,22 @@ assetRouter.get('/:id/scenes/export-json', async (req, res) => {
   const project = await getProject(String(req.params.id));
   res.setHeader('Content-Disposition', 'attachment; filename="scenes-export.json"');
   res.json(exportScenesJson(project));
+});
+
+assetRouter.get('/:id/scenes/generate-images/estimate', async (req, res) => {
+  const project = await getProject(String(req.params.id));
+  res.json(estimateImageGeneration(project, req.query));
+});
+
+assetRouter.post('/:id/scenes/generate-images', async (req, res) => {
+  const parsed = GenerateImagesRequestSchema.safeParse(req.body ?? {});
+  if (!parsed.success) throw new FieldAppError('Dữ liệu không hợp lệ.', 422, 'validation_error', validationFields(parsed.error));
+  const project = await getProject(String(req.params.id));
+  const active = await getActiveJobByType(project.id, 'generate-images');
+  if (active) { res.status(200).json({ jobId: active.id }); return; }
+  assertImageProviderConfigured(parsed.data.provider);
+  const job = await enqueueJob({ type: 'generate-images', projectId: project.id, payload: { projectId: project.id, ...parsed.data } });
+  res.status(201).json({ jobId: job.id });
 });
 
 assetRouter.post('/:id/scenes/import-assets', uploadAssetZip, async (req, res) => {

@@ -15,6 +15,8 @@ import { Button } from '../../shared/ui/Button';
 import { toast } from '../../shared/ui/toast-store';
 import { useJobProgress } from '../../shared/hooks/use-job-progress';
 import { BlockingProgressDialog } from '../../shared/ui/BlockingProgressDialog';
+import { AiImageDialog } from './components/AiImageDialog';
+import { ImageGenerationResultSchema, type GenerateImagesRequest } from '../../../contracts/image-generation';
 import { AiModelSelect } from '../../shared/ai/AiModelSelect';
 import { isStudioLocked, taskFromBusyKey, type BlockingTask } from '../../shared/ui/blocking-progress';
 import { cancelJob } from '../../shared/job-api';
@@ -80,6 +82,7 @@ export function StudioPage() {
   const [videoDistributionPreview, setVideoDistributionPreview] = useState<VideoDistributionPreview | null>(null);
   const [renderConfirmationDraft, setRenderConfirmationDraft] = useState<boolean | null>(null);
   const [listenMode, setListenMode] = useState(false);
+  const [aiImageOpen, setAiImageOpen] = useState(false);
   const [voiceoverReloadVersions, setVoiceoverReloadVersions] = useState<Record<string, number>>({});
   const [voiceoverConfirmSceneId, setVoiceoverConfirmSceneId] = useState<string | null>(null);
   const scenePreviewsRef = useRef<Record<string, ScenePreviewState>>({});
@@ -199,6 +202,11 @@ export function StudioPage() {
       setSfxJobId(null);
       setJobTask(null);
       setJobId(null);
+    } else if (progress.status === 'done' && jobTask?.kind === 'ai-images') {
+      const summary = ImageGenerationResultSchema.safeParse(progress.result);
+      if (summary.success) toast(`Đã tạo ${summary.data.generated} ảnh AI${summary.data.failed ? `, ${summary.data.failed} lỗi` : ''}${summary.data.stoppedEarly ? ', đã dừng sớm' : ''}.`);
+      // Có lỗi hoặc dừng sớm: giữ hộp tiến trình để xem log, người dùng tự đóng.
+      if (!summary.success || (summary.data.failed === 0 && !summary.data.stoppedEarly)) { setJobTask(null); setJobId(null); }
     } else if (progress.status === 'done') {
       const skippedToast = formatSkippedInactiveToast(progress.result);
       if (skippedToast) toast(skippedToast);
@@ -547,6 +555,17 @@ export function StudioPage() {
     finally { setBusy(null); }
   }
 
+  async function generateAiImages(input: GenerateImagesRequest) {
+    try {
+      setBusy('ai-images');
+      const result = await api.generateAiImages(projectId, input);
+      setAiImageOpen(false);
+      startJob({ kind: 'ai-images' }, result.jobId);
+      toast('Đã xếp hàng tạo ảnh AI.');
+    } catch (error) { toast(error instanceof Error ? error.message : 'Không thể tạo ảnh AI.'); }
+    finally { setBusy(null); }
+  }
+
   async function generateAllSfx() {
     try { setBusy('sfx-all'); const result = await api.generateAllSfx(projectId); setSfxJobId(result.jobId); startJob({ kind: 'sfx-all' }, result.jobId); toast('Đã xếp hàng tạo tất cả SFX.'); }
     catch (error) { setSfxJobId(null); toast(error instanceof Error ? error.message : 'Không thể tạo tất cả SFX.'); }
@@ -753,8 +772,9 @@ export function StudioPage() {
           <Button size="sm" disabled={studioLocked} onClick={() => void downloadJson()}>Export JSON · {formatBatchSceneCount(scenes)}</Button>
           <input ref={fileInputRef} className={styles.hiddenInput} type="file" accept=".zip,application/zip,application/x-zip-compressed" onChange={(event) => { const file = event.target.files?.[0]; if (file) void importZip(file); }} />
           <Button size="sm" variant="amber" disabled={studioLocked} onClick={() => fileInputRef.current?.click()}>Import ZIP · {formatBatchSceneCount(scenes)}</Button>
+          <Button size="sm" variant="indigoline" disabled={studioLocked || activeSceneList.length === 0} onClick={() => setAiImageOpen(true)}>Tạo ảnh AI</Button>
         </div>
-        <p className={styles.controlHelp}>Model AI dùng cho các tác vụ AI; phong cách chỉ áp dụng khi tạo visual prompt. JSON chứa số scene, visual/motion prompt và loại asset; ZIP ghép file theo số scene trong tên SCENE_###_....</p>
+        <p className={styles.controlHelp}>Model AI dùng cho các tác vụ AI; phong cách chỉ áp dụng khi tạo visual prompt. JSON chứa số scene, visual/motion prompt và loại asset; ZIP ghép file theo số scene trong tên SCENE_###_.... Tạo ảnh AI làm thay bước Flow + ZIP: tạo thẳng ảnh cho scene ảnh bằng Codex CLI (gói ChatGPT) hoặc API.</p>
       </header>
 
       <section className={styles.controlArea} aria-label="Âm thanh và render">
@@ -985,6 +1005,7 @@ export function StudioPage() {
           <div className={styles.actions}><Button size="sm" onClick={() => setRenderConfirmationDraft(null)}>Quay lại</Button><Button size="sm" variant="amber" onClick={continueConfirmedRender}>Tiếp tục render</Button></div>
         </div>
       </dialog>
+      <AiImageDialog projectId={projectId} open={aiImageOpen} disabled={studioLocked} onClose={() => setAiImageOpen(false)} onStart={generateAiImages} />
       {activeBlockingTask && activeBlockingStartedAt !== null && !jobLocallyUnlocked && <BlockingProgressDialog
         visible
         task={activeBlockingTask}

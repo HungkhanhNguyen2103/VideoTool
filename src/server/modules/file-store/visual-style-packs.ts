@@ -1,4 +1,4 @@
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -85,11 +85,29 @@ export function createVisualStylePacksService(filesDir: string) {
     if (slotId === 'core') await legacySamples.deleteSample(styleId);
   }
 
-  return { listPacks, storeImage, deleteImage };
+  /** Ảnh mẫu của các slot (để gửi kèm khi tạo ảnh bằng AI). Slot chưa có ảnh hoặc đọc lỗi thì bỏ qua. */
+  async function readSlotImages(styleId: VisualStyleId, slotIds: readonly string[]): Promise<{ slotId: string; mimeType: string; buffer: Buffer }[]> {
+    const pack = (await listPacks())[styleId] ?? {};
+    const root = path.resolve(filesDir);
+    const result: { slotId: string; mimeType: string; buffer: Buffer }[] = [];
+    for (const slotId of slotIds) {
+      const sample = pack[slotId];
+      if (!sample || !sample.url.startsWith('/files/')) continue;
+      const absolute = path.resolve(root, decodeURIComponent(sample.url.slice('/files/'.length)));
+      if (!absolute.startsWith(root + path.sep)) continue;
+      const extension = path.extname(absolute).slice(1).toLowerCase();
+      const mimeType = extension === 'png' ? 'image/png' : extension === 'webp' ? 'image/webp' : 'image/jpeg';
+      try { result.push({ slotId, mimeType, buffer: await readFile(absolute) }); } catch { /* missing file: skip */ }
+    }
+    return result;
+  }
+
+  return { listPacks, storeImage, deleteImage, readSlotImages };
 }
 
 let configuredService = createVisualStylePacksService('./data/files');
 export function configureVisualStylePacks(filesDir: string): void { configuredService = createVisualStylePacksService(filesDir); }
+export function readStylePackImages(styleId: VisualStyleId, slotIds: readonly string[]) { return configuredService.readSlotImages(styleId, slotIds); }
 
 export const visualStylePacksRouter = Router();
 visualStylePacksRouter.get('/', async (_req, res) => { res.json(await configuredService.listPacks()); });

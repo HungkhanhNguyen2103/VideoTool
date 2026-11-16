@@ -15,6 +15,7 @@ export type BlockingTaskKind =
   | 'fit-to-clip'
   | 'preview'
   | 'import-zip'
+  | 'ai-images'
   | 'quick'
   | 'script-generation'
   | 'cli-script-generation'
@@ -70,6 +71,7 @@ const TASK_TITLES: Record<BlockingTaskKind, string> = {
   'fit-to-clip': 'Đang kéo dài scene theo clip',
   preview: 'Đang tạo preview',
   'import-zip': 'Đang nhập ZIP',
+  'ai-images': 'Đang tạo ảnh AI',
   quick: 'Đang cập nhật',
   'script-generation': 'Đang tạo kịch bản',
   'cli-script-generation': 'Đang viết kịch bản bằng Claude CLI',
@@ -92,6 +94,7 @@ export function taskFromBusyKey(busy: string | null, sceneLabelForId: (sceneId: 
   if (busy === 'voiceover-all') return { kind: 'voiceover-all' };
   if (busy === 'align-words') return { kind: 'align-words' };
   if (busy === 'sfx-all') return { kind: 'sfx-all' };
+  if (busy === 'ai-images') return { kind: 'ai-images' };
   if (busy === 'bgm') return { kind: 'bgm' };
   if (busy === 'video-distribution-preview') return { kind: 'video-distribution-preview', immediate: false };
   if (busy === 'video-distribution-apply') return { kind: 'video-distribution-apply' };
