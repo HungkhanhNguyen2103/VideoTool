@@ -66,6 +66,7 @@ export const SCENE_WRITE_BLOCKING_JOB_TYPES = [
   'analyze-popups',
   'generate-all-sfx',
   'generate-images',
+  'auto-produce',
   'generate-depth-maps',
   'generate-depth-map',
   'generate-visual-prompts',

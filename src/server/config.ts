@@ -38,6 +38,9 @@ const EnvSchema = z.object({
   CODEX_CLI_PATH: z.string().trim().min(1).default('codex'),
   IMAGE_API_TIMEOUT_MS: z.coerce.number().int().positive().default(180_000),
   IMAGE_CLI_TIMEOUT_MS: z.coerce.number().int().positive().default(420_000),
+  // Kết nối với VCA AI (Phòng Video). Trống = không kết nối. Khoá do scripts\video-link.ps1 bên VCA ghi, không dán tay.
+  VCA_URL: z.string().trim().default(''),
+  VCA_LINK_SECRET: z.string().trim().default(''),
   GOOGLE_OAUTH_CLIENT_ID: z.string().default(''),
   GOOGLE_OAUTH_CLIENT_SECRET: z.string().default(''),
   YOUTUBE_TOKEN_ENCRYPTION_KEY: z.string().default(''),

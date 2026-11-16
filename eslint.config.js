@@ -1,7 +1,7 @@
 import tseslint from 'typescript-eslint';
 
 // Boundary rules. Keep ALLOWED in sync with each modules/<name>/MODULE.md and AGENTS.md.
-const MODULES = ['project', 'script', 'asset', 'video', 'job', 'seo', 'channel'];
+const MODULES = ['project', 'script', 'asset', 'video', 'job', 'seo', 'channel', 'autopilot'];
 const ALLOWED = {
   project: [],
   job: [],
@@ -10,6 +10,7 @@ const ALLOWED = {
   video: ['project', 'asset', 'job'],
   seo: ['project', 'channel'],
   channel: ['project'],
+  autopilot: ['project', 'job'],
 };
 
 const UP = '(?:\\.\\./)+'; // one or more "../"

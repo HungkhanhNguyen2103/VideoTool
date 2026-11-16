@@ -16,6 +16,7 @@ import {
   recoverStaleJobs as recoverStaleJobDocs,
   requestCancel,
   updateProgress,
+  findJobsByType,
 } from './repo';
 
 export const JOB_LEASE_STALE_MS = 5 * 60 * 1_000;
@@ -95,6 +96,11 @@ export async function getActiveJobByType(projectId: string, type: string, sceneI
 export async function getActiveJobDetailsByType(projectId: string, type: string): Promise<{ id: string; payload: unknown } | null> {
   const job = await findActiveJobByType(projectId, type);
   return job ? { id: job._id, payload: job.payload } : null;
+}
+
+export async function listJobsWithLogsByType(type: string, limit = 50): Promise<{ summary: JobSummary; logs: string[]; payload: unknown }[]> {
+  const docs = await findJobsByType(type, Math.max(1, Math.min(500, limit)));
+  return docs.map((job) => ({ summary: toSummary(job), logs: job.logs, payload: job.payload }));
 }
 
 export async function getJobWithLogs(id: string): Promise<{ summary: JobSummary; logs: string[] }> {

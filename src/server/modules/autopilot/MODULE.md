@@ -1,0 +1,20 @@
+# autopilot — chạy tự động trọn quy trình (Phòng Video của VCA AI)
+
+Depends on: `project`, `job` (eslint `ALLOWED.autopilot`).
+
+## Routes
+
+- `POST /api/autopilot/produce` — `AutoProduceRequest` (`contracts/autopilot.ts`): tạo dự án (tỉ lệ khung → độ phân giải đầu tiên trong `ASPECT_RESOLUTIONS`) và xếp hàng một job `auto-produce` (`maxAttempts` 2). Trả `{ projectId, jobId }`.
+- `GET /api/autopilot/runs?limit=` — các lần chạy mới nhất: trạng thái, % tổng, bước hiện tại (đọc từ dòng log `[Bước n/8]`), kết quả.
+
+## Job `auto-produce` (src/worker/auto-produce.ts)
+
+Gọi lại các job handler sẵn có trong cùng job: viết kịch bản (tiếp tục nếu dở) → tự duyệt mọi chương + `finalizeScript` → visual prompt (2 lượt; còn trống thì dùng lời dẫn) → `generate-images` phạm vi missing (2 lượt; còn thiếu thì báo lỗi) → voiceover → căn từng từ → render → chép `.mp4` vào `outputDir` (không đè, thêm “ (2)”). Mỗi bước bỏ qua phần đã xong nên chạy lại sau khi máy tắt sẽ tiếp từ chỗ dở. Trên Windows giữ máy không ngủ trong lúc chạy (`keep-awake.ts`). Tiến độ tổng theo `AUTOPILOT_STEP_WEIGHTS`.
+
+## Kết nối VCA AI (vca-link.ts)
+
+Chỉ bật khi `.env` có `VCA_URL` và `VCA_LINK_SECRET` (do `scripts\video-link.ps1` bên VCA ghi). Worker gọi RA `/app/agent/video/{poll,wait,ack,report,research}`, ký HMAC giống tác tử nhà máy (`x-vo-ts`, `x-vo-sig`). Không hỏi định kỳ: một lời gọi `wait` (≤ 50 giây) chờ tin; có tin hoặc VCA khởi động lại thì `poll`. `poll` trả lô cần nghiên cứu, video chờ nhận, video đang theo dõi (để gửi lại trạng thái thật nếu VCA lỡ báo cáo) và yêu cầu huỷ. Job `auto-produce` báo `running/done/failed` theo từng bước; job `autopilot-research` dùng Claude CLI với `WebSearch,WebFetch` (chỉ đọc) để ra tiêu đề + brief rồi gửi về VCA.
+
+## Chưa kiểm chứng
+
+Chưa chạy thật với VCA, Claude CLI có WebSearch, render thật và lệnh giữ máy thức trên Windows; test dùng handler giả, CLI giả và MongoDB.

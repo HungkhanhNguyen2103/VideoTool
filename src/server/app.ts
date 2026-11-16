@@ -8,6 +8,7 @@ import { enqueueJob, getActiveJobByType, getActiveJobDetailsByType } from './mod
 import { configureFileStore, configureVisualStylePacks, configureVisualStyleSamples, createFileStoreService, fileStoreRouter, visualStylePacksRouter, visualStyleSamplesRouter } from './modules/file-store';
 import { createScriptCliStatusRouter, createScriptRouter } from './modules/script';
 import { assetRouter, configureAssetModule } from './modules/asset';
+import { autopilotRouter } from './modules/autopilot';
 import { configureVideoModule, createVideoRouter } from './modules/video';
 import { configureSeoModule, createSeoRouter } from './modules/seo';
 import { NotFound } from './shared/errors';
@@ -62,6 +63,7 @@ export function createApp(options: AppOptions): Express {
   app.use('/api/script', createScriptCliStatusRouter());
   app.use('/api/project', fileStoreRouter);
   app.use('/api/project', assetRouter);
+  app.use('/api/autopilot', autopilotRouter);
   app.use('/api/project', createVideoRouter({ enqueueJob }));
   app.use('/api/project', createSeoRouter({ enqueueJob, getActiveJob: getActiveJobDetailsByType, config: youtubeConfig }));
   app.use('/api/visual-style-samples', visualStyleSamplesRouter);

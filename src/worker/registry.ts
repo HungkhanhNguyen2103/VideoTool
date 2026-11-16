@@ -16,6 +16,11 @@ import { isAiModelForProvider } from '../contracts/ai-models';
 import { AppError } from '../server/shared/errors';
 import { createClaudeCliChat } from '../server/shared/claude-cli/cli-chat';
 import { handleGenerateImages } from '../server/modules/asset';
+import { createAutoProduceHandler } from './auto-produce';
+import { keepSystemAwake } from './keep-awake';
+import { AUTOPILOT_JOB_TYPE, AUTOPILOT_RESEARCH_JOB_TYPE, AUTOPILOT_RESEARCH_PROJECT_ID, ResearchRequestSchema } from '../contracts/autopilot';
+import { reportVcaItem, reportVcaResearch, researchIdeas } from '../server/modules/autopilot';
+import { CLAUDE_CLI_READ_TOOLS } from '../server/shared/claude-cli/cli-runner';
 
 function projectIdFrom(job: { payload: unknown }): string {
   const projectId = (job.payload as { projectId?: unknown } | null)?.projectId;
@@ -181,4 +186,37 @@ export const jobHandlers: Record<string, JobHandler> = {
   'youtube-sync': handleYoutubeSync,
   'youtube-review': handleYoutubeReview,
   'video-ideas': handleYoutubeVideoIdeas,
+};
+
+jobHandlers[AUTOPILOT_JOB_TYPE] = createAutoProduceHandler({
+  handlers: () => jobHandlers,
+  filesDir: () => loadConfig().FILES_DIR,
+  keepAwake: () => keepSystemAwake(),
+  report: reportVcaItem,
+});
+
+// Nghiên cứu tiêu đề cho một lô của Phòng Video (Claude CLI trên máy này, bật WebSearch/WebFetch chỉ-đọc).
+jobHandlers[AUTOPILOT_RESEARCH_JOB_TYPE] = async (job, context) => {
+  const payload = job.payload as { batchId?: unknown; research?: unknown };
+  const batchId = typeof payload.batchId === 'string' ? payload.batchId : '';
+  try {
+    const request = ResearchRequestSchema.parse(payload.research);
+    const chat = await createClaudeCliChat({
+      projectId: AUTOPILOT_RESEARCH_PROJECT_ID,
+      chapterId: 'research',
+      label: 'nghiên cứu Phòng Video',
+      ...(request.cliModel ? { model: request.cliModel } : {}),
+      tools: CLAUDE_CLI_READ_TOOLS,
+      config: loadConfig(),
+      context,
+    });
+    await context.appendLog(`Nghiên cứu "${request.topic.slice(0, 80)}": cần ${request.count} ý tưởng.`);
+    const ideas = await researchIdeas(request, (messages) => chat.chat(messages, { stepLabel: 'research' }), context.appendLog);
+    if (batchId) await reportVcaResearch(batchId, { ideas });
+    await context.reportProgress(100);
+    return { ideas };
+  } catch (error) {
+    if (batchId) await reportVcaResearch(batchId, { error: error instanceof Error ? error.message.slice(0, 500) : String(error) }).catch(() => undefined);
+    throw error;
+  }
 };

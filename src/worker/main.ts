@@ -5,6 +5,7 @@ import { configureVideoModule } from '../server/modules/video';
 import { configureAssetModule } from '../server/modules/asset';
 import { configureFileStore, configureVisualStylePacks } from '../server/modules/file-store';
 import { enqueueJob, getActiveJobByType } from '../server/modules/job';
+import { createVcaCall, startVcaLink } from '../server/modules/autopilot';
 import { logger } from '../server/shared/logger';
 
 export type WorkerLoopOptions = {
@@ -65,12 +66,17 @@ async function main(): Promise<void> {
   const { jobHandlers } = await import('./registry');
   const loop = createWorkerLoop({ workerId: `worker-${process.pid}`, handlers: jobHandlers, pollMs: config.WORKER_POLL_MS });
   loop.start();
+  // Phòng Video của VCA AI: chỉ chạy khi .env có VCA_URL và VCA_LINK_SECRET (do video-link.ps1 ghi).
+  const vcaLink = config.VCA_URL && config.VCA_LINK_SECRET
+    ? startVcaLink({ call: createVcaCall({ url: config.VCA_URL, secret: config.VCA_LINK_SECRET }), log: (message) => logger.info(message) })
+    : null;
+  if (vcaLink) logger.info(`VCA: đang kết nối ${config.VCA_URL}`);
 
   const shutdown = (signal: string) => {
     logger.info(`${signal} received, worker shutting down`);
     const force = setTimeout(() => process.exit(1), 10_000);
     force.unref();
-    void loop.stop().then(() => closeDb()).finally(() => process.exit(0));
+    void Promise.all([loop.stop(), vcaLink?.stop()]).then(() => closeDb()).finally(() => process.exit(0));
   };
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));

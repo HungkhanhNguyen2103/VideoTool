@@ -9,8 +9,7 @@ import {
   type ClaudeCliRunOptions,
   type ClaudeCliRunResult,
   type ClaudeCliEffort,
-  type ClaudeCliStatus,
-} from './cli-runner';
+  type ClaudeCliStatus, type ClaudeCliReadTool } from './cli-runner';
 
 export type ClaudeCliChatConfig = Pick<Config,
   'CLAUDE_CLI_PATH' | 'CLAUDE_CLI_TIMEOUT_MS' | 'CLAUDE_CLI_MAX_OUTPUT_BYTES' | 'FILES_DIR'
@@ -27,6 +26,8 @@ export type ClaudeCliChatOptions = {
   label: string;
   model?: string;
   effort?: ClaudeCliEffort;
+  /** Bật WebSearch/WebFetch cho lời gọi (mặc định tắt). */
+  tools?: readonly ClaudeCliReadTool[];
   config: ClaudeCliChatConfig;
   context: ClaudeCliChatContext;
   env?: NodeJS.ProcessEnv;
@@ -120,6 +121,7 @@ export async function createClaudeCliChat(options: ClaudeCliChatOptions): Promis
           promptText,
           model,
           effort,
+          ...(options.tools?.length ? { tools: options.tools } : {}),
           cliVersion: status.version,
           signal: controller.signal,
           env,

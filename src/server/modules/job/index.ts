@@ -9,6 +9,7 @@ export {
   getActiveJobByType,
   getJob,
   getJobWithLogs,
+  listJobsWithLogsByType,
   recoverStaleJobs,
 } from './service';
 export type { EnqueueJobInput, JobContext, JobHandler } from './service';

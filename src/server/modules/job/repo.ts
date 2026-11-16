@@ -14,6 +14,11 @@ export async function findJobById(id: string): Promise<JobDoc | null> {
   return jobs().findOne({ _id: id });
 }
 
+/** Job mới nhất theo loại (dùng cho danh sách lần chạy tự động). */
+export async function findJobsByType(type: string, limit: number): Promise<JobDoc[]> {
+  return jobs().find({ type }).sort({ createdAt: -1 }).limit(limit).toArray();
+}
+
 export async function findActiveJobByType(projectId: string, type: string, sceneId?: string): Promise<JobDoc | null> {
   return jobs().findOne({ projectId, type, ...(sceneId ? { 'payload.sceneId': sceneId } : {}), status: { $in: ['queued', 'running'] } }, { sort: { createdAt: 1 } });
 }

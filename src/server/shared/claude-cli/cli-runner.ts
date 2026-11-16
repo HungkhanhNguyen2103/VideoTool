@@ -32,6 +32,10 @@ export type ClaudeCliRunResult = {
   spawnError: string | null;
 };
 
+/** Công cụ chỉ-đọc được phép bật cho CLI (nghiên cứu web). Mặc định không bật công cụ nào. */
+export const CLAUDE_CLI_READ_TOOLS = ['WebSearch', 'WebFetch'] as const;
+export type ClaudeCliReadTool = (typeof CLAUDE_CLI_READ_TOOLS)[number];
+
 export type ClaudeCliRunOptions = Pick<Config,
   'CLAUDE_CLI_PATH' | 'CLAUDE_CLI_TIMEOUT_MS' | 'CLAUDE_CLI_MAX_OUTPUT_BYTES' | 'FILES_DIR'
 > & {
@@ -41,6 +45,7 @@ export type ClaudeCliRunOptions = Pick<Config,
   promptText: string;
   model?: string;
   effort?: ClaudeCliEffort;
+  tools?: readonly ClaudeCliReadTool[];
   cliVersion?: string;
   signal?: AbortSignal;
   env?: NodeJS.ProcessEnv;
@@ -95,12 +100,14 @@ function safePathPart(value: string): boolean {
 export function buildClaudeCliArgs(
   model = CLAUDE_CLI_DEFAULT_MODEL,
   effort: ClaudeCliEffort = CLAUDE_CLI_DEFAULT_EFFORT,
+  tools: readonly ClaudeCliReadTool[] = [],
 ): string[] {
   return [
     '--print',
     '--input-format', 'text',
     '--output-format', 'text',
-    '--tools', '',
+    '--tools', tools.join(','),
+    ...(tools.length ? ['--allowedTools', tools.join(',')] : []),
     '--safe-mode',
     '--no-session-persistence',
     '--model', model,
@@ -312,7 +319,7 @@ export async function runClaudeCli(options: ClaudeCliRunOptions): Promise<Claude
   };
   const model = options.model ?? CLAUDE_CLI_DEFAULT_MODEL;
   const effort = options.effort ?? CLAUDE_CLI_DEFAULT_EFFORT;
-  const args = buildClaudeCliArgs(model, effort);
+  const args = buildClaudeCliArgs(model, effort, options.tools ?? []);
   try {
     if (!captured.cancelled) {
       executable = await resolveExecutable(options.CLAUDE_CLI_PATH, defaultEnvironment(options.env));

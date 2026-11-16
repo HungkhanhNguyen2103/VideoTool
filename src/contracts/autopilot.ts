@@ -1,0 +1,154 @@
+import { z } from 'zod';
+import { IMAGE_PROVIDERS, imageModelOption } from './image-generation';
+import { ASPECT_RATIOS, SCRIPT_PRESET_IDS, VISUAL_STYLE_IDS } from './project';
+
+/** Các bước của quy trình tự động, theo thứ tự chạy. */
+export const AUTOPILOT_STEPS = ['script', 'finalize', 'visual-prompts', 'images', 'voiceover', 'align', 'render', 'deliver'] as const;
+export type AutopilotStep = (typeof AUTOPILOT_STEPS)[number];
+export const AUTOPILOT_STEP_LABELS: Record<AutopilotStep, string> = {
+  script: 'Viết kịch bản',
+  finalize: 'Duyệt và chốt kịch bản',
+  'visual-prompts': 'Tạo visual prompt',
+  images: 'Tạo ảnh AI',
+  voiceover: 'Đọc giọng',
+  align: 'Căn thời gian từng từ',
+  render: 'Render video',
+  deliver: 'Lưu video vào thư mục',
+};
+/** Tỉ trọng tiến độ (cộng lại 100). */
+export const AUTOPILOT_STEP_WEIGHTS: Record<AutopilotStep, number> = {
+  script: 18, finalize: 2, 'visual-prompts': 10, images: 35, voiceover: 15, align: 5, render: 14, deliver: 1,
+};
+
+export const AUTOPILOT_JOB_TYPE = 'auto-produce';
+
+export const AutoProduceRequestSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  brief: z.string().trim().min(10).max(4000),
+  language: z.enum(['vi', 'en']).default('vi'),
+  targetDurationSec: z.number().int().min(30).max(3600),
+  aspect: z.enum(ASPECT_RATIOS).default('16:9'),
+  scriptPresetId: z.enum(SCRIPT_PRESET_IDS).default('documentary'),
+  visualStylePresetId: z.enum(VISUAL_STYLE_IDS).default('cinematic'),
+  referencesText: z.string().max(20_000).default(''),
+  script: z.object({ backend: z.enum(['api', 'cli']).default('api'), cliModel: z.string().trim().min(1).optional() }).strict().default({ backend: 'api' }),
+  images: z.object({ provider: z.enum(IMAGE_PROVIDERS), model: z.string().trim().min(1) }).strict()
+    .default({ provider: 'codex-cli', model: 'gpt-image-2' })
+    .refine((value) => imageModelOption(value.provider, value.model) !== undefined, { message: 'Model ảnh không thuộc nhà cung cấp đã chọn.', path: ['model'] }),
+  /** Thư mục trên máy để chép video xong vào (tuyệt đối). Trống: giữ trong kho của tool. */
+  outputDir: z.string().trim().max(400).optional(),
+  /** Mã mục bên VCA, để đối chiếu khi báo trạng thái. */
+  externalId: z.string().trim().min(1).max(120).optional(),
+}).strict();
+export type AutoProduceRequest = z.infer<typeof AutoProduceRequestSchema>;
+
+export const AutoProduceResultSchema = z.object({
+  projectId: z.string(),
+  renderPath: z.string().nullable(),
+  outputPath: z.string().nullable(),
+  sceneCount: z.number().int().nonnegative(),
+  imageUsdEstimate: z.number().nonnegative(),
+});
+export type AutoProduceResult = z.infer<typeof AutoProduceResultSchema>;
+
+/** Trạng thái một lần chạy, đọc từ job + project. */
+export const AutopilotRunSchema = z.object({
+  jobId: z.string(),
+  projectId: z.string(),
+  externalId: z.string().nullable(),
+  title: z.string(),
+  status: z.enum(['queued', 'running', 'done', 'failed', 'cancelled']),
+  progress: z.number(),
+  step: z.enum(AUTOPILOT_STEPS).nullable(),
+  error: z.string().nullable(),
+  result: AutoProduceResultSchema.nullable(),
+  updatedAt: z.string(),
+});
+export type AutopilotRun = z.infer<typeof AutopilotRunSchema>;
+
+/** Dòng log bắt đầu bước, để đọc lại bước hiện tại từ log job. */
+export function autopilotStepLog(step: AutopilotStep): string {
+  const index = AUTOPILOT_STEPS.indexOf(step);
+  return `[Bước ${index + 1}/${AUTOPILOT_STEPS.length}] ${AUTOPILOT_STEP_LABELS[step]}`;
+}
+export function stepFromLogs(logs: readonly string[]): AutopilotStep | null {
+  for (let i = logs.length - 1; i >= 0; i -= 1) {
+    const match = /^\[Bước (\d+)\//u.exec(logs[i] ?? '');
+    if (match) return AUTOPILOT_STEPS[Number(match[1]) - 1] ?? null;
+  }
+  return null;
+}
+
+/** Tiến độ tổng (0..100) khi đang ở bước `step` với tiến độ con `inner` (0..100). */
+export function overallProgress(step: AutopilotStep, inner: number): number {
+  let before = 0;
+  for (const candidate of AUTOPILOT_STEPS) {
+    if (candidate === step) break;
+    before += AUTOPILOT_STEP_WEIGHTS[candidate];
+  }
+  const clamped = Math.max(0, Math.min(100, inner));
+  return Math.min(99, Math.round(before + AUTOPILOT_STEP_WEIGHTS[step] * clamped / 100));
+}
+
+/** Thiết lập chung của một lô (mọi video trong lô dùng chung). */
+export const AutoProduceSettingsSchema = AutoProduceRequestSchema.omit({ title: true, brief: true, externalId: true, referencesText: true });
+export type AutoProduceSettings = z.infer<typeof AutoProduceSettingsSchema>;
+
+export const AUTOPILOT_RESEARCH_JOB_TYPE = 'autopilot-research';
+/** Job nghiên cứu không gắn dự án nào: dùng mã giả này làm projectId. */
+export const AUTOPILOT_RESEARCH_PROJECT_ID = 'autopilot';
+
+export const ResearchIdeaSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  brief: z.string().trim().min(10).max(4000),
+  sources: z.array(z.string().trim().max(400)).max(10).default([]),
+});
+export type ResearchIdea = z.infer<typeof ResearchIdeaSchema>;
+
+export const ResearchRequestSchema = z.object({
+  topic: z.string().trim().min(3).max(2000),
+  count: z.number().int().min(1).max(50),
+  language: z.enum(['vi', 'en']).default('vi'),
+  targetDurationSec: z.number().int().min(30).max(3600),
+  avoidTitles: z.array(z.string().max(200)).max(500).default([]),
+  cliModel: z.string().trim().min(1).optional(),
+}).strict();
+export type ResearchRequest = z.infer<typeof ResearchRequestSchema>;
+
+// ── Giao thức với VCA AI (máy này gọi ra, ký HMAC) ─────────────────────────
+export const VcaBatchSchema = z.object({
+  id: z.string().min(1).max(80),
+  topic: z.string(),
+  count: z.number().int().min(1).max(50),
+  avoidTitles: z.array(z.string()).default([]),
+  settings: AutoProduceSettingsSchema,
+});
+export const VcaItemSchema = z.object({
+  id: z.string().min(1).max(80),
+  title: z.string(),
+  brief: z.string(),
+  settings: AutoProduceSettingsSchema,
+});
+export const VcaTrackedSchema = z.object({ id: z.string(), job_id: z.string() });
+export const VcaPollSchema = z.object({
+  /** Lô cần nghiên cứu tiêu đề. */
+  research: z.array(VcaBatchSchema).default([]),
+  /** Video đã có tiêu đề, chờ máy nhận. */
+  items: z.array(VcaItemSchema).default([]),
+  /** Video VCA đang coi là đã giao (để đối chiếu trạng thái thật). */
+  tracked: z.array(VcaTrackedSchema).default([]),
+  /** Video owner yêu cầu huỷ. */
+  cancel: z.array(VcaTrackedSchema).default([]),
+});
+export type VcaPoll = z.infer<typeof VcaPollSchema>;
+export const VcaWaitSchema = z.object({ timeout: z.boolean(), boot: z.string(), seq: z.number() });
+
+export type VcaItemReport = {
+  id: string;
+  state: 'running' | 'done' | 'failed' | 'cancelled';
+  step?: AutopilotStep | null;
+  progress?: number;
+  error?: string | null;
+  output_path?: string | null;
+  render_path?: string | null;
+};
