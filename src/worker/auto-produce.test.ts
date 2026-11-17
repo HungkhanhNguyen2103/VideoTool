@@ -214,6 +214,28 @@ describe('autopilot', () => {
     expect(ctx.logs.some((l) => l.includes('dùng bản dựng thường'))).toBe(true);
   });
 
+  it('prepares a YouTube publish package next to the video', async () => {
+    const { jobId } = await startAutoProduce({ ...request, outputDir: outDir, title: 'Gói đăng thử' });
+    const reports: { state: string; publish?: unknown }[] = [];
+    const seoHandler: JobHandler = async (job) => {
+      const id = (job.payload as { projectId: string }).projectId;
+      await getCollection<{ _id: string }>('projects').updateOne({ _id: id }, { $set: { seo: {
+        titles: [{ id: 't1', text: 'Bí mật cọc gỗ Bạch Đằng', angle: 'curiosity' }, { id: 't2', text: 'Ngô Quyền và trận 938', angle: 'stakes' }],
+        chosenTitleId: 't2', descriptionIntro: 'Câu chuyện trận Bạch Đằng.', descriptionKeywords: '', tags: ['bạch đằng', 'lịch sử'], hashtags: ['#VietNam'], pinnedComment: 'Bạn biết chưa?',
+        thumbnail: { ideas: [{ id: 'i1', overlayText: 'CỌC GỖ', concept: 'x', imagePrompt: 'wooden stakes river' }], chosenIdeaId: null, fileId: null }, shorts: [], longVideoUrl: '', generatedBy: null,
+      } } });
+    };
+    const pctx = context();
+    const res = await createAutoProduceHandler({ handlers: () => fakeHandlers([], { 'generate-seo': seoHandler }), filesDir: () => filesDir, report: async (r) => { reports.push(r); } })(await jobFor(jobId), pctx) as { outputPath: string; publish: { titles: string[]; description: string; tags: string[] } };
+    expect(res.publish.titles).toEqual(['Ngô Quyền và trận 938', 'Bí mật cọc gỗ Bạch Đằng']);
+    expect(res.publish.description).toContain('Câu chuyện trận Bạch Đằng.');
+    expect(res.publish.tags).toEqual(['bạch đằng', 'lịch sử']);
+    const txt = await readFile(res.outputPath.replace(/\.mp4$/u, ' - goi dang.txt'), 'utf8');
+    expect(txt).toContain('TIÊU ĐỀ (chọn 1):');
+    expect(txt).toContain('Prompt ảnh: wooden stakes river');
+    expect(reports.at(-1)).toMatchObject({ state: 'done', publish: { titles: ['Ngô Quyền và trận 938', 'Bí mật cọc gỗ Bạch Đằng'] } });
+  });
+
   it('helpers: progress is monotonic across steps, file names are safe', () => {
     expect(overallProgress('script', 0)).toBe(0);
     expect(overallProgress('images', 0)).toBe(30);

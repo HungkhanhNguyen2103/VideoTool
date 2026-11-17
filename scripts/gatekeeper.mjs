@@ -33,6 +33,22 @@ const URL_BASE = String(env.VCA_URL || '').replace(/\/+$/, '');
 const SECRET = String(env.VCA_LINK_SECRET || '');
 const IDLE_MS = Math.max(1, Number(env.GATE_IDLE_MINUTES || 15)) * 60_000;
 const START_CMD = env.GATE_START_CMD || 'npm run dev';
+// BitBrowser Local API (nut "Mo kenh" tren Phong Video). Token (neu bat xac thuc) anh tu dien vao .env: BITBROWSER_KEY=...
+const BIT_API = String(env.BITBROWSER_API || 'http://127.0.0.1:54345').replace(/\/+$/, '');
+const BIT_KEY = String(env.BITBROWSER_KEY || '');
+
+/** Mo 1 profile BitBrowser. Tra { ok, msg } (khong bao gio nem loi). */
+export async function openBitBrowser(profileId, fetchImpl = fetch) {
+  if (!/^[A-Za-z0-9_-]{6,64}$/.test(String(profileId))) return { ok: false, msg: 'ID profile BitBrowser khong hop le.' };
+  try {
+    const r = await fetchImpl(`${BIT_API}/browser/open`, { method: 'POST', headers: { 'content-type': 'application/json', ...(BIT_KEY ? { 'x-api-key': BIT_KEY } : {}) }, body: JSON.stringify({ id: profileId }), signal: AbortSignal.timeout(60_000) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.success !== false) return { ok: true, msg: 'Da mo profile.' };
+    return { ok: false, msg: String(j.msg || j.message || `BitBrowser bao loi ${r.status}`).slice(0, 200) };
+  } catch (e) {
+    return { ok: false, msg: /ECONNREFUSED|fetch failed/i.test(String(e && e.message)) ? 'BitBrowser chua mo hoac chua dang nhap (Local API khong tra loi).' : String(e && e.message).slice(0, 200) };
+  }
+}
 
 function log(message) {
   try {
@@ -99,7 +115,7 @@ async function main() {
   if (!URL_BASE || !SECRET) { log('Thieu VCA_URL / VCA_LINK_SECRET trong .env (chay scripts\\vo.ps1 video-link ben AI-Virtual-Office). Dung.'); process.exit(2); }
   log(`khoi dong, ranh ${IDLE_MS / 60000} phut thi tat video-tool`);
   const state = { running: false, startedAt: 0, lastBusy: 0, wantWasOn: false };
-  let since = 0, boot = '', idleStop = false;
+  let since = 0, boot = '', idleStop = false, results = [];
   const shutdown = () => { stopTool('nguoi gac cong dung'); setTimeout(() => process.exit(0), 1500); };
   process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown);
   for (;;) {
@@ -107,14 +123,18 @@ async function main() {
     state.running = toolRunning();
     let msg;
     try {
-      msg = await call('gate', { since, boot, timeout: 50, tool: state.running || external, ...(idleStop ? { idle_stop: true } : {}) }, 70_000);
-      idleStop = false;
+      msg = await call('gate', { since, boot, timeout: results.length ? 1 : 50, tool: state.running || external, ...(idleStop ? { idle_stop: true } : {}), ...(results.length ? { command_results: results } : {}) }, 70_000);
+      idleStop = false; results = [];
     } catch (e) {
       log(`mat ket noi VCA (${e.message}), thu lai sau 20 giay`);
       await new Promise((r) => setTimeout(r, 20_000));
       continue;
     }
     since = Number(msg.seq) || since; boot = String(msg.boot || boot);
+    // Lenh tu VCA (vd mo profile BitBrowser cua kenh): lam ngay, bao ket qua o lan goi sau.
+    for (const c of Array.isArray(msg.commands) ? msg.commands.slice(0, 10) : []) {
+      if (c && c.kind === 'bitbrowser-open') { const r = await openBitBrowser(c.profile); results.push({ id: String(c.id), ...r }); log(`mo BitBrowser ${c.profile}: ${r.msg}`); }
+    }
     if (external) { state.wantWasOn = msg.want === 'on'; continue; } // dang mo tay: khong dong vao
     const now = Date.now();
     const d = decide(state, msg, now);

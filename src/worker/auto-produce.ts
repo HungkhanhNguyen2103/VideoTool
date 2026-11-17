@@ -19,6 +19,8 @@ import { getProject, patchProjectScene } from '../server/modules/project';
 import { finalizeScript, patchChapter } from '../server/modules/script';
 import { findFileById } from '../server/modules/file-store';
 import { exportScenesJson, importAssetsFromZip } from '../server/modules/asset';
+import { assembleDescription } from '../contracts/seo-format';
+import { SEO_SECTIONS } from '../contracts/seo';
 import { AppError } from '../server/shared/errors';
 
 /** Các bước gọi lại job handler sẵn có; truyền vào để tránh vòng import với registry. */
@@ -71,6 +73,18 @@ const FLOW_GUIDE = [
   '',
   'Canh nao chua co anh thi may se dung lai o day lan nua va ghi lai prompts.json.',
 ].join('\r\n');
+
+/** Tệp chữ cạnh video: mọi thứ cần dán khi đăng tay. */
+export function publishText(p: NonNullable<AutoProduceResult['publish']>): string {
+  return [
+    'TIÊU ĐỀ (chọn 1):', ...p.titles.map((t, i) => `${i + 1}. ${t}`), '',
+    'MÔ TẢ:', p.description, '',
+    'TAG:', p.tags.join(', '), '',
+    ...(p.hashtags.length ? ['HASHTAG:', p.hashtags.join(' '), ''] : []),
+    ...(p.pinnedComment ? ['BÌNH LUẬN GHIM:', p.pinnedComment, ''] : []),
+    ...(p.thumbnails.length ? ['THUMBNAIL:', ...p.thumbnails.map((t, i) => `${i + 1}. Chữ: ${t.text}\n   Prompt ảnh: ${t.prompt}`)] : []),
+  ].join('\r\n');
+}
 
 const activeImageScenes = (project: ProjectDetail) => project.scenes.filter((scene) => isSceneActive(scene) && scene.assetType === 'image');
 const sceneNumbers = (project: ProjectDetail, scenes: ProjectDetail['scenes']) => scenes.map((scene) => project.scenes.indexOf(scene) + 1);
@@ -174,7 +188,7 @@ export function createAutoProduceHandler(deps: AutoProduceDeps): JobHandler {
           await writeFile(path.join(dir, 'prompts.json'), JSON.stringify(prompts, null, 2), 'utf8');
           await writeFile(path.join(dir, 'HUONG-DAN.txt'), FLOW_GUIDE, 'utf8');
           await context.appendLog(`Chờ ảnh từ Google Flow cho scene ${missing.join(', ')}. Thư mục: ${dir}`);
-          const waiting: AutoProduceResult = { projectId, renderPath: null, outputPath: null, sceneCount: project.scenes.filter(isSceneActive).length, imageUsdEstimate: 0, waitingFlow: { dir, missing }, aiReel: null };
+          const waiting: AutoProduceResult = { projectId, renderPath: null, outputPath: null, sceneCount: project.scenes.filter(isSceneActive).length, imageUsdEstimate: 0, waitingFlow: { dir, missing }, aiReel: null, publish: null };
           context.markCommitComplete?.();
           await context.reportProgress(overallProgress('images', 0), waiting);
           await report({ state: 'waiting', step: 'images', progress: overallProgress('images', 0), flow_dir: dir, flow_prompts: JSON.stringify(prompts) });
@@ -237,6 +251,27 @@ export function createAutoProduceHandler(deps: AutoProduceDeps): JobHandler {
         }
       }
 
+      // 7c. Gói đăng YouTube (tiêu đề, mô tả có chương, tag...). Lỗi thì vẫn giao video, chỉ thiếu gói.
+      let publish: AutoProduceResult['publish'] = null;
+      await begin('seo');
+      try {
+        await run('seo', 'generate-seo', { sections: SEO_SECTIONS.filter((s) => s !== 'shorts'), ...(request.script.backend === 'cli' ? { backend: 'cli' } : {}) });
+        const seoProject = await getProject(projectId);
+        const seo = seoProject.seo;
+        const chosen = seo.titles.find((t) => t.id === seo.chosenTitleId);
+        publish = {
+          titles: [...(chosen ? [chosen.text] : []), ...seo.titles.filter((t) => t !== chosen).map((t) => t.text)],
+          description: assembleDescription(seo, seoProject),
+          tags: seo.tags,
+          hashtags: seo.hashtags,
+          pinnedComment: seo.pinnedComment,
+          thumbnails: seo.thumbnail.ideas.map((idea) => ({ text: idea.overlayText, prompt: idea.imagePrompt })),
+        };
+      } catch (error) {
+        if (await cancelled()) return;
+        await context.appendLog(`Chưa soạn được gói đăng: ${error instanceof Error ? error.message.slice(0, 300) : String(error)}`);
+      }
+
       // 8. Chép ra thư mục đã chọn.
       await begin('deliver');
       let outputPath: string | null = null;
@@ -245,6 +280,7 @@ export function createAutoProduceHandler(deps: AutoProduceDeps): JobHandler {
         await mkdir(dir, { recursive: true });
         outputPath = await freePath(dir, safeFileName(request.title));
         await copyFile(finalPath, outputPath);
+        if (publish) await writeFile(outputPath.replace(/\.mp4$/u, ' - goi dang.txt'), publishText(publish), 'utf8');
         await context.appendLog(`Đã lưu video: ${outputPath}`);
       } else {
         if (finalPath !== renderPath) outputPath = finalPath;
@@ -258,10 +294,11 @@ export function createAutoProduceHandler(deps: AutoProduceDeps): JobHandler {
         imageUsdEstimate: Math.round(imageUsd * 10_000) / 10_000,
         waitingFlow: null,
         aiReel,
+        publish,
       };
       context.markCommitComplete?.();
       await context.reportProgress(100, result);
-      await report({ state: 'done', step: 'deliver', progress: 100, output_path: outputPath, render_path: renderPath });
+      await report({ state: 'done', step: 'deliver', progress: 100, output_path: outputPath, render_path: renderPath, publish });
       await context.appendLog(`Hoàn tất ${AUTOPILOT_STEPS.length}/${AUTOPILOT_STEPS.length} bước.`);
       return result;
     } catch (error) {

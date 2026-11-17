@@ -3,7 +3,7 @@ import { IMAGE_PROVIDERS, imageModelOption } from './image-generation';
 import { ASPECT_RATIOS, SCRIPT_PRESET_IDS, VISUAL_STYLE_IDS } from './project';
 
 /** Các bước của quy trình tự động, theo thứ tự chạy. */
-export const AUTOPILOT_STEPS = ['script', 'finalize', 'visual-prompts', 'images', 'voiceover', 'align', 'render', 'ai-build', 'deliver'] as const;
+export const AUTOPILOT_STEPS = ['script', 'finalize', 'visual-prompts', 'images', 'voiceover', 'align', 'render', 'ai-build', 'seo', 'deliver'] as const;
 export type AutopilotStep = (typeof AUTOPILOT_STEPS)[number];
 export const AUTOPILOT_STEP_LABELS: Record<AutopilotStep, string> = {
   script: 'Viết kịch bản',
@@ -14,11 +14,12 @@ export const AUTOPILOT_STEP_LABELS: Record<AutopilotStep, string> = {
   align: 'Căn thời gian từng từ',
   render: 'Render video',
   'ai-build': 'AI tự dựng hình',
+  seo: 'Soạn gói đăng (tiêu đề, mô tả, tag)',
   deliver: 'Lưu video vào thư mục',
 };
 /** Tỉ trọng tiến độ (cộng lại 100). */
 export const AUTOPILOT_STEP_WEIGHTS: Record<AutopilotStep, number> = {
-  script: 18, finalize: 2, 'visual-prompts': 10, images: 30, voiceover: 12, align: 4, render: 8, 'ai-build': 15, deliver: 1,
+  script: 18, finalize: 2, 'visual-prompts': 10, images: 30, voiceover: 12, align: 4, render: 8, 'ai-build': 13, seo: 2, deliver: 1,
 };
 
 export const AUTOPILOT_JOB_TYPE = 'auto-produce';
@@ -59,6 +60,15 @@ export const AutoProduceResultSchema = z.object({
   imageUsdEstimate: z.number().nonnegative(),
   /** Đang chờ ảnh làm tay trên Google Flow (job kết thúc, chạy lại khi owner bấm làm tiếp). */
   waitingFlow: z.object({ dir: z.string(), missing: z.array(z.number().int()) }).nullable().default(null),
+  /** Gói đăng YouTube (đăng tay): tiêu đề, mô tả đầy đủ (có chương), tag, hashtag, bình luận ghim, ý tưởng thumbnail. */
+  publish: z.object({
+    titles: z.array(z.string()),
+    description: z.string(),
+    tags: z.array(z.string()),
+    hashtags: z.array(z.string()),
+    pinnedComment: z.string(),
+    thumbnails: z.array(z.object({ text: z.string(), prompt: z.string() })),
+  }).nullable().default(null),
   /** Kết quả chế độ AI tự dựng: số đoạn AI dựng được / số đoạn phải dùng bản thường. */
   aiReel: z.object({ aiSegments: z.number().int(), fallbackSegments: z.number().int() }).nullable().default(null),
 });
@@ -170,4 +180,5 @@ export type VcaItemReport = {
   flow_dir?: string | null;
   /** prompts.json (Flow) để owner tải trên VCA. */
   flow_prompts?: string | null;
+  publish?: AutoProduceResult['publish'];
 };

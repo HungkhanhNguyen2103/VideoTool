@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 // @ts-expect-error - plain .mjs script without types
-import { decide, readEnv } from '../../scripts/gatekeeper.mjs';
+import { decide, openBitBrowser, readEnv } from '../../scripts/gatekeeper.mjs';
 
 const MIN = 60_000;
 
@@ -25,6 +25,18 @@ describe('gatekeeper', () => {
     // Dang co viec thi bam Tat chua tat ngay.
     const b = { running: true, startedAt: 0, lastBusy: 0, wantWasOn: true };
     expect(decide(b, { want: 'off', busy: true }, MIN).action).toBe('none');
+  });
+
+  it('opens a BitBrowser profile through the local API and explains failures', async () => {
+    const calls: { url: string; body: string }[] = [];
+    const ok = await openBitBrowser('abc123def', (async (url: string, init: RequestInit) => { calls.push({ url, body: String(init.body) }); return new Response('{"success":true,"data":{"ws":"ws://x"}}'); }) as unknown as typeof fetch);
+    expect(ok.ok).toBe(true);
+    expect(calls[0]).toEqual({ url: 'http://127.0.0.1:54345/browser/open', body: '{"id":"abc123def"}' });
+    const off = await openBitBrowser('abc123def', (async () => { throw new TypeError('fetch failed'); }) as unknown as typeof fetch);
+    expect(off).toEqual({ ok: false, msg: expect.stringContaining('BitBrowser chua mo') });
+    const bad = await openBitBrowser('abc123def', (async () => new Response('{"success":false,"msg":"Profile not found"}')) as unknown as typeof fetch);
+    expect(bad).toEqual({ ok: false, msg: 'Profile not found' });
+    expect((await openBitBrowser('../x')).ok).toBe(false);
   });
 
   it('reads .env with BOM, quotes and comments', async () => {
