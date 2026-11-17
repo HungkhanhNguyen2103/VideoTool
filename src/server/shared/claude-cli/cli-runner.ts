@@ -12,6 +12,8 @@ export type { ClaudeCliEffort } from '../../../contracts/claude-cli';
 
 const require = createRequire(import.meta.url);
 const spawnWithWindowsShimSupport = require('cross-spawn') as typeof nodeSpawn;
+/** Spawn mặc định cho các CLI (hỗ trợ shim .cmd trên Windows). */
+export const defaultCliSpawn: ClaudeCliSpawn = (command, args, options) => spawnWithWindowsShimSupport(command, args, options);
 const RUN_RETENTION_COUNT = 100;
 const STDERR_CAPTURE_LIMIT = 64_000;
 
@@ -67,7 +69,7 @@ export type ClaudeCliStatusOptions = {
   spawnProcess?: ClaudeCliSpawn;
 };
 
-type CaptureOptions = {
+export type CaptureOptions = {
   command: string;
   args: string[];
   cwd: string;
@@ -80,7 +82,7 @@ type CaptureOptions = {
   killProcessTree: (child: ChildProcess) => void;
 };
 
-type CapturedProcess = {
+export type CapturedProcess = {
   stdout: Buffer;
   stderr: Buffer;
   outputBytes: number;
@@ -115,7 +117,7 @@ export function buildClaudeCliArgs(
   ];
 }
 
-async function resolveExecutable(executablePath: string, env: NodeJS.ProcessEnv): Promise<string> {
+export async function resolveExecutable(executablePath: string, env: NodeJS.ProcessEnv): Promise<string> {
   const platform = process.platform;
   const hasDirectory = path.isAbsolute(executablePath) || executablePath.includes('/') || executablePath.includes('\\');
   const extensions = platform === 'win32'
@@ -147,7 +149,7 @@ async function resolveExecutable(executablePath: string, env: NodeJS.ProcessEnv)
   throw new Error(`Không tìm thấy Claude Code CLI tại “${executablePath}”.`);
 }
 
-function killProcessTree(child: ChildProcess): void {
+export function killProcessTree(child: ChildProcess): void {
   if (process.platform === 'win32' && child.pid) {
     try {
       const killer = nodeSpawn('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], {
@@ -166,7 +168,7 @@ function killProcessTree(child: ChildProcess): void {
   child.kill('SIGTERM');
 }
 
-function captureProcess(options: CaptureOptions): Promise<CapturedProcess> {
+export function captureProcess(options: CaptureOptions): Promise<CapturedProcess> {
   const startedAt = Date.now();
   const stdoutChunks: Buffer[] = [];
   const stderrChunks: Buffer[] = [];

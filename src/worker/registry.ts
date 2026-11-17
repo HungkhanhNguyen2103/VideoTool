@@ -23,7 +23,9 @@ import { findFileById } from '../server/modules/file-store';
 import path from 'node:path';
 import { keepSystemAwake } from './keep-awake';
 import { AUTOPILOT_JOB_TYPE, AUTOPILOT_RESEARCH_JOB_TYPE, AUTOPILOT_RESEARCH_PROJECT_ID, ResearchRequestSchema } from '../contracts/autopilot';
-import { reportVcaItem, reportVcaResearch, researchIdeas } from '../server/modules/autopilot';
+import { chatWithFallback, reportVcaItem, reportVcaResearch, researchIdeas, researchRadar } from '../server/modules/autopilot';
+import { formatChatMessages } from '../server/shared/claude-cli/cli-chat';
+import { runAgy } from '../server/shared/agy/agy-runner';
 import { CLAUDE_CLI_READ_TOOLS } from '../server/shared/claude-cli/cli-runner';
 
 function projectIdFrom(job: { payload: unknown }): string {
@@ -211,23 +213,40 @@ jobHandlers[AUTOPILOT_JOB_TYPE] = createAutoProduceHandler({
   },
 });
 
-// Nghiên cứu tiêu đề cho một lô của Phòng Video (Claude CLI trên máy này, bật WebSearch/WebFetch chỉ-đọc).
+// Nghiên cứu tiêu đề / radar đối thủ cho một lô của Phòng Video.
+// Nguồn chính: Antigravity CLI (agy, gói Google AI Pro); lỗi/treo/hết lượt thì chuyển sang Claude CLI (WebSearch/WebFetch chỉ-đọc).
 jobHandlers[AUTOPILOT_RESEARCH_JOB_TYPE] = async (job, context) => {
   const payload = job.payload as { batchId?: unknown; research?: unknown };
   const batchId = typeof payload.batchId === 'string' ? payload.batchId : '';
   try {
     const request = ResearchRequestSchema.parse(payload.research);
-    const chat = await createClaudeCliChat({
-      projectId: AUTOPILOT_RESEARCH_PROJECT_ID,
-      chapterId: 'research',
-      label: 'nghiên cứu Phòng Video',
-      ...(request.cliModel ? { model: request.cliModel } : {}),
-      tools: CLAUDE_CLI_READ_TOOLS,
-      config: loadConfig(),
-      context,
-    });
+    const config = loadConfig();
+    const controller = new AbortController();
+    const agy = async (messages: Parameters<typeof formatChatMessages>[0]) => {
+      if (await context.isCancelled()) controller.abort();
+      return runAgy(`${formatChatMessages(messages)}\n\nReturn only the JSON object, no commentary, no code fences.`, { agyPath: config.AGY_PATH, timeoutMs: config.AGY_TIMEOUT_MS, signal: controller.signal });
+    };
+    const chat = chatWithFallback(agy, async () => {
+      const claude = await createClaudeCliChat({
+        projectId: AUTOPILOT_RESEARCH_PROJECT_ID,
+        chapterId: 'research',
+        label: request.radar ? 'radar đối thủ Phòng Video' : 'nghiên cứu Phòng Video',
+        ...(request.cliModel ? { model: request.cliModel } : {}),
+        tools: CLAUDE_CLI_READ_TOOLS,
+        config,
+        context,
+      });
+      return (messages) => claude.chat(messages, { stepLabel: 'research' });
+    }, context.appendLog);
+    if (request.radar) {
+      await context.appendLog(`Radar đối thủ cho kênh "${request.radar.channel.slice(0, 60)}" (${request.radar.competitors.length} đối thủ): cần ${request.count} ý tưởng.`);
+      const { ideas, insights } = await researchRadar(request, chat, context.appendLog);
+      if (batchId) await reportVcaResearch(batchId, { ideas, insights });
+      await context.reportProgress(100);
+      return { ideas, insights };
+    }
     await context.appendLog(`Nghiên cứu "${request.topic.slice(0, 80)}": cần ${request.count} ý tưởng.`);
-    const ideas = await researchIdeas(request, (messages) => chat.chat(messages, { stepLabel: 'research' }), context.appendLog);
+    const ideas = await researchIdeas(request, chat, context.appendLog);
     if (batchId) await reportVcaResearch(batchId, { ideas });
     await context.reportProgress(100);
     return { ideas };

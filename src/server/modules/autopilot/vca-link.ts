@@ -6,6 +6,7 @@ import {
   VcaWaitSchema,
   type AutopilotRun,
   type ResearchIdea,
+  type ResearchInsights,
   type VcaItemReport,
   type VcaPoll,
 } from '../../../contracts/autopilot';
@@ -50,7 +51,7 @@ export async function reportVcaItem(report: VcaItemReport): Promise<void> {
   if (!reporter) return;
   await reporter('report', { items: [report] }).catch(() => undefined);
 }
-export async function reportVcaResearch(batchId: string, result: { ideas?: ResearchIdea[]; error?: string }): Promise<void> {
+export async function reportVcaResearch(batchId: string, result: { ideas?: ResearchIdea[]; insights?: ResearchInsights | null; error?: string }): Promise<void> {
   if (!reporter) return;
   await reporter('research', { batch_id: batchId, ...result });
 }
@@ -79,11 +80,12 @@ export async function handleVcaPoll(call: VcaCall, poll: VcaPoll, log: (message:
         research: {
           topic: batch.topic, count: batch.count, language: batch.settings.language, targetDurationSec: batch.settings.targetDurationSec, avoidTitles: batch.avoidTitles,
           ...(batch.settings.script.cliModel ? { cliModel: batch.settings.script.cliModel } : {}),
+          ...(batch.radar ? { radar: batch.radar } : {}),
         },
       },
     });
     ack.research.push({ id: batch.id, job_id: job.id });
-    log(`VCA: nhận lô nghiên cứu ${batch.id} (${batch.count} video).`);
+    log(`VCA: nhận lô ${batch.radar ? 'radar đối thủ' : 'nghiên cứu'} ${batch.id} (${batch.count} video).`);
   }
 
   for (const item of poll.items) {

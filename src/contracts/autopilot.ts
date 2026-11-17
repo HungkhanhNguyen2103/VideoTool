@@ -125,8 +125,32 @@ export const ResearchIdeaSchema = z.object({
   title: z.string().trim().min(1).max(120),
   brief: z.string().trim().min(10).max(4000),
   sources: z.array(z.string().trim().max(400)).max(10).default([]),
+  /** Radar: vì sao ý tưởng này hợp (dựa trên công thức của đối thủ). */
+  why: z.string().trim().max(600).optional(),
 });
 export type ResearchIdea = z.infer<typeof ResearchIdeaSchema>;
+
+/** Radar đối thủ: kênh của mình + các kênh đối thủ (link hoặc tên). */
+export const RadarRequestSchema = z.object({
+  channel: z.string().trim().min(1).max(120),
+  competitors: z.array(z.string().trim().min(1).max(300)).min(1).max(20),
+}).strict();
+export type RadarRequest = z.infer<typeof RadarRequestSchema>;
+
+export const RadarStandoutSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  channel: z.string().trim().max(120).default(''),
+  views: z.string().trim().max(40).default(''),
+  published: z.string().trim().max(40).default(''),
+  url: z.string().trim().max(400).default(''),
+});
+/** "Công thức rút ra" từ đối thủ: tóm tắt, các điểm công thức, video nổi bật. */
+export const ResearchInsightsSchema = z.object({
+  summary: z.string().trim().max(1500).default(''),
+  formula: z.array(z.string().trim().min(1).max(300)).max(12).default([]),
+  standouts: z.array(RadarStandoutSchema).max(15).default([]),
+});
+export type ResearchInsights = z.infer<typeof ResearchInsightsSchema>;
 
 export const ResearchRequestSchema = z.object({
   topic: z.string().trim().min(3).max(2000),
@@ -135,6 +159,7 @@ export const ResearchRequestSchema = z.object({
   targetDurationSec: z.number().int().min(30).max(3600),
   avoidTitles: z.array(z.string().max(200)).max(500).default([]),
   cliModel: z.string().trim().min(1).optional(),
+  radar: RadarRequestSchema.optional(),
 }).strict();
 export type ResearchRequest = z.infer<typeof ResearchRequestSchema>;
 
@@ -145,6 +170,8 @@ export const VcaBatchSchema = z.object({
   count: z.number().int().min(1).max(50),
   avoidTitles: z.array(z.string()).default([]),
   settings: AutoProduceSettingsSchema,
+  /** Lô radar: nghiên cứu kênh đối thủ để rút công thức và ý tưởng. */
+  radar: RadarRequestSchema.optional(),
 });
 export const VcaItemSchema = z.object({
   id: z.string().min(1).max(80),

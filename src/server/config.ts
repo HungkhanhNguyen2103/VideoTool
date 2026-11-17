@@ -36,6 +36,9 @@ const EnvSchema = z.object({
   OPENAI_API_KEY: z.string().default(''),
   XAI_API_KEY: z.string().default(''),
   CODEX_CLI_PATH: z.string().trim().min(1).default('codex'),
+  // Antigravity CLI (gói Google AI Pro) dùng cho nghiên cứu / radar đối thủ; lỗi hoặc treo thì tự chuyển sang Claude Code.
+  AGY_PATH: z.string().trim().min(1).default('agy'),
+  AGY_TIMEOUT_MS: z.coerce.number().int().positive().default(300_000),
   IMAGE_API_TIMEOUT_MS: z.coerce.number().int().positive().default(180_000),
   IMAGE_CLI_TIMEOUT_MS: z.coerce.number().int().positive().default(420_000),
   // Kết nối với VCA AI (Phòng Video). Trống = không kết nối. Khoá do scripts\video-link.ps1 bên VCA ghi, không dán tay.

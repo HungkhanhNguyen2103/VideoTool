@@ -77,6 +77,7 @@ describe('VCA link', () => {
     expect(ack.items.map((r) => r.id)).toEqual(['item-1']);
     const research = await getCollection<{ _id: string; type: string; payload: Record<string, unknown> }>('jobs').findOne({ _id: ack.research[0]!.job_id });
     expect(research).toMatchObject({ type: 'autopilot-research', payload: { batchId: 'batch-1', research: { topic: 'Thủy chiến', count: 5, targetDurationSec: 90, avoidTitles: ['A'] } } });
+    expect((research!.payload.research as Record<string, unknown>).radar).toBeUndefined();
     const video = await getCollection<{ _id: string; payload: { request: Record<string, unknown> } }>('jobs').findOne({ _id: ack.items[0]!.job_id });
     expect(video!.payload.request).toMatchObject({ title: 'Trận Bạch Đằng', externalId: 'item-1', aspect: '9:16', outputDir: 'E:\\Videos\\Lo1' });
 
@@ -108,6 +109,16 @@ describe('VCA link', () => {
     await handleVcaPoll(call2, VcaPollSchema.parse({ tracked: [{ id: 'item-f', job_id: first.jobId }] }));
     const reports = (later.find((c) => c.path === 'report')!.body as { items: { id: string; state: string; flow_dir?: string }[] }).items;
     expect(reports[0]).toMatchObject({ id: 'item-f', state: 'waiting', flow_dir: 'E:\\V\\_Flow cho anh\\Flow' });
+  });
+
+  it('passes radar batches through to the research job', async () => {
+    const { calls, call } = recorder();
+    await handleVcaPoll(call, VcaPollSchema.parse({
+      research: [{ id: 'radar-1', topic: 'Sử Việt', count: 4, avoidTitles: [], settings, radar: { channel: 'Kênh A', competitors: ['@doithu'] } }],
+    }));
+    const ack = calls.find((c) => c.path === 'ack')!.body as { research: { id: string; job_id: string }[] };
+    const job = await getCollection<{ _id: string; payload: { research: Record<string, unknown> } }>('jobs').findOne({ _id: ack.research[0]!.job_id });
+    expect(job!.payload.research).toMatchObject({ topic: 'Sử Việt', count: 4, radar: { channel: 'Kênh A', competitors: ['@doithu'] } });
   });
 
   it('waits for news between polls and reconnects after an error', async () => {
