@@ -17,6 +17,10 @@ import { AppError } from '../server/shared/errors';
 import { createClaudeCliChat } from '../server/shared/claude-cli/cli-chat';
 import { handleGenerateImages } from '../server/modules/asset';
 import { createAutoProduceHandler } from './auto-produce';
+import { buildAiReel } from './ai-reel/build';
+import { createFfmpeg } from './ai-reel/media';
+import { findFileById } from '../server/modules/file-store';
+import path from 'node:path';
 import { keepSystemAwake } from './keep-awake';
 import { AUTOPILOT_JOB_TYPE, AUTOPILOT_RESEARCH_JOB_TYPE, AUTOPILOT_RESEARCH_PROJECT_ID, ResearchRequestSchema } from '../contracts/autopilot';
 import { reportVcaItem, reportVcaResearch, researchIdeas } from '../server/modules/autopilot';
@@ -193,6 +197,18 @@ jobHandlers[AUTOPILOT_JOB_TYPE] = createAutoProduceHandler({
   filesDir: () => loadConfig().FILES_DIR,
   keepAwake: () => keepSystemAwake(),
   report: reportVcaItem,
+  aiReel: (project, standardRender, build, context) => {
+    const config = loadConfig();
+    return buildAiReel(project, standardRender, { style: build.style, worker: build.worker }, context, {
+      workspace: path.resolve(process.cwd(), 'ai-reel'),
+      ffmpeg: createFfmpeg(config.FFMPEG_PATH),
+      sceneImage: async (sceneId) => {
+        const scene = project.scenes.find((s) => s.id === sceneId);
+        const file = scene?.assetFileId && scene.assetType === 'image' ? await findFileById(scene.assetFileId) : null;
+        return file ? path.resolve(config.FILES_DIR, file.storedPath) : null;
+      },
+    });
+  },
 });
 
 // Nghiên cứu tiêu đề cho một lô của Phòng Video (Claude CLI trên máy này, bật WebSearch/WebFetch chỉ-đọc).

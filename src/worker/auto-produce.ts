@@ -28,6 +28,8 @@ export type AutoProduceDeps = {
   keepAwake?: () => () => void;
   /** Báo trạng thái về VCA (chỉ khi yêu cầu có externalId). */
   report?: (report: VcaItemReport) => Promise<void>;
+  /** Chế độ AI tự dựng: dựng lại hình từ bản render thường, trả đường dẫn video mới. */
+  aiReel?: (project: ProjectDetail, standardRender: string, build: AutoProduceRequest['build'], context: JobContext) => Promise<{ output: string; aiSegments: number; fallbackSegments: number }>;
 };
 
 type Job = Parameters<JobHandler>[0];
@@ -172,7 +174,7 @@ export function createAutoProduceHandler(deps: AutoProduceDeps): JobHandler {
           await writeFile(path.join(dir, 'prompts.json'), JSON.stringify(prompts, null, 2), 'utf8');
           await writeFile(path.join(dir, 'HUONG-DAN.txt'), FLOW_GUIDE, 'utf8');
           await context.appendLog(`Chờ ảnh từ Google Flow cho scene ${missing.join(', ')}. Thư mục: ${dir}`);
-          const waiting: AutoProduceResult = { projectId, renderPath: null, outputPath: null, sceneCount: project.scenes.filter(isSceneActive).length, imageUsdEstimate: 0, waitingFlow: { dir, missing } };
+          const waiting: AutoProduceResult = { projectId, renderPath: null, outputPath: null, sceneCount: project.scenes.filter(isSceneActive).length, imageUsdEstimate: 0, waitingFlow: { dir, missing }, aiReel: null };
           context.markCommitComplete?.();
           await context.reportProgress(overallProgress('images', 0), waiting);
           await report({ state: 'waiting', step: 'images', progress: overallProgress('images', 0), flow_dir: dir, flow_prompts: JSON.stringify(prompts) });
@@ -216,6 +218,24 @@ export function createAutoProduceHandler(deps: AutoProduceDeps): JobHandler {
       const renderFile = project.renderFileId ? await findFileById(project.renderFileId) : null;
       if (!renderFile) throw new AppError('Render xong nhưng không thấy tệp video.', 500, 'AUTOPILOT_RENDER_MISSING');
       const renderPath = path.resolve(deps.filesDir(), renderFile.storedPath);
+      let finalPath = renderPath;
+      let aiReel: AutoProduceResult['aiReel'] = null;
+
+      // 7b. AI tự dựng hình (tùy chọn). Lỗi thì giữ bản dựng thường, không làm hỏng video.
+      if (request.build.mode === 'ai') {
+        await begin('ai-build');
+        if (!deps.aiReel) await context.appendLog('Máy chưa bật chế độ AI tự dựng; dùng bản dựng thường.');
+        else {
+          try {
+            const r = await deps.aiReel(project, renderPath, request.build, stepContext(context, 'ai-build'));
+            finalPath = r.output;
+            aiReel = { aiSegments: r.aiSegments, fallbackSegments: r.fallbackSegments };
+          } catch (error) {
+            if (await cancelled()) return;
+            await context.appendLog(`AI tự dựng lỗi, dùng bản dựng thường: ${error instanceof Error ? error.message.slice(0, 500) : String(error)}`);
+          }
+        }
+      }
 
       // 8. Chép ra thư mục đã chọn.
       await begin('deliver');
@@ -224,10 +244,11 @@ export function createAutoProduceHandler(deps: AutoProduceDeps): JobHandler {
         const dir = path.resolve(request.outputDir);
         await mkdir(dir, { recursive: true });
         outputPath = await freePath(dir, safeFileName(request.title));
-        await copyFile(renderPath, outputPath);
+        await copyFile(finalPath, outputPath);
         await context.appendLog(`Đã lưu video: ${outputPath}`);
       } else {
-        await context.appendLog(`Video nằm trong kho của tool: ${renderPath}`);
+        if (finalPath !== renderPath) outputPath = finalPath;
+        await context.appendLog(`Video nằm trong kho của tool: ${finalPath}`);
       }
       const result: AutoProduceResult = {
         projectId,
@@ -236,6 +257,7 @@ export function createAutoProduceHandler(deps: AutoProduceDeps): JobHandler {
         sceneCount: project.scenes.filter(isSceneActive).length,
         imageUsdEstimate: Math.round(imageUsd * 10_000) / 10_000,
         waitingFlow: null,
+        aiReel,
       };
       context.markCommitComplete?.();
       await context.reportProgress(100, result);

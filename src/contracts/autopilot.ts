@@ -3,7 +3,7 @@ import { IMAGE_PROVIDERS, imageModelOption } from './image-generation';
 import { ASPECT_RATIOS, SCRIPT_PRESET_IDS, VISUAL_STYLE_IDS } from './project';
 
 /** Các bước của quy trình tự động, theo thứ tự chạy. */
-export const AUTOPILOT_STEPS = ['script', 'finalize', 'visual-prompts', 'images', 'voiceover', 'align', 'render', 'deliver'] as const;
+export const AUTOPILOT_STEPS = ['script', 'finalize', 'visual-prompts', 'images', 'voiceover', 'align', 'render', 'ai-build', 'deliver'] as const;
 export type AutopilotStep = (typeof AUTOPILOT_STEPS)[number];
 export const AUTOPILOT_STEP_LABELS: Record<AutopilotStep, string> = {
   script: 'Viết kịch bản',
@@ -13,11 +13,12 @@ export const AUTOPILOT_STEP_LABELS: Record<AutopilotStep, string> = {
   voiceover: 'Đọc giọng',
   align: 'Căn thời gian từng từ',
   render: 'Render video',
+  'ai-build': 'AI tự dựng hình',
   deliver: 'Lưu video vào thư mục',
 };
 /** Tỉ trọng tiến độ (cộng lại 100). */
 export const AUTOPILOT_STEP_WEIGHTS: Record<AutopilotStep, number> = {
-  script: 18, finalize: 2, 'visual-prompts': 10, images: 35, voiceover: 15, align: 5, render: 14, deliver: 1,
+  script: 18, finalize: 2, 'visual-prompts': 10, images: 30, voiceover: 12, align: 4, render: 8, 'ai-build': 15, deliver: 1,
 };
 
 export const AUTOPILOT_JOB_TYPE = 'auto-produce';
@@ -37,6 +38,12 @@ export const AutoProduceRequestSchema = z.object({
   images: z.object({ provider: z.enum([...IMAGE_PROVIDERS, AUTOPILOT_FLOW_PROVIDER] as const), model: z.string().trim().min(1) }).strict()
     .default({ provider: 'codex-cli', model: 'gpt-image-2' })
     .refine((value) => value.provider === AUTOPILOT_FLOW_PROVIDER || imageModelOption(value.provider, value.model) !== undefined, { message: 'Model ảnh không thuộc nhà cung cấp đã chọn.', path: ['model'] }),
+  /** Kiểu dựng: standard = ảnh + chuyển động (nhanh, hàng loạt); ai = đạo diễn Claude + thợ Codex/Claude viết code Remotion theo kỹ năng phong cách. */
+  build: z.object({
+    mode: z.enum(['standard', 'ai']).default('standard'),
+    style: z.string().regex(/^[a-z0-9][a-z0-9-]{1,60}$/u).default('case-file-explainer'),
+    worker: z.enum(['codex', 'claude']).default('codex'),
+  }).strict().default({ mode: 'standard', style: 'case-file-explainer', worker: 'codex' }),
   /** Thư mục trên máy để chép video xong vào (tuyệt đối). Trống: giữ trong kho của tool. */
   outputDir: z.string().trim().max(400).optional(),
   /** Mã mục bên VCA, để đối chiếu khi báo trạng thái. */
@@ -52,6 +59,8 @@ export const AutoProduceResultSchema = z.object({
   imageUsdEstimate: z.number().nonnegative(),
   /** Đang chờ ảnh làm tay trên Google Flow (job kết thúc, chạy lại khi owner bấm làm tiếp). */
   waitingFlow: z.object({ dir: z.string(), missing: z.array(z.number().int()) }).nullable().default(null),
+  /** Kết quả chế độ AI tự dựng: số đoạn AI dựng được / số đoạn phải dùng bản thường. */
+  aiReel: z.object({ aiSegments: z.number().int(), fallbackSegments: z.number().int() }).nullable().default(null),
 });
 export type AutoProduceResult = z.infer<typeof AutoProduceResultSchema>;
 

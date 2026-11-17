@@ -197,6 +197,23 @@ describe('autopilot', () => {
     expect(reports.at(-1)).toMatchObject({ state: 'done' });
   });
 
+  it('AI build mode replaces the picture, and keeps the standard render when it fails', async () => {
+    const aiReq = { ...request, build: { mode: 'ai' as const, style: 'case-file-explainer', worker: 'codex' as const }, outputDir: outDir, title: 'AI dựng thử' };
+    const { jobId } = await startAutoProduce(aiReq);
+    const aiFile = path.join(filesDir, 'ai-final.mp4');
+    await writeFile(aiFile, 'ai-bytes');
+    const seen: string[] = [];
+    const ok = await createAutoProduceHandler({ handlers: () => fakeHandlers([]), filesDir: () => filesDir, aiReel: async (_p, standardRender, build) => { seen.push(path.basename(standardRender), build.style); return { output: aiFile, aiSegments: 3, fallbackSegments: 1 }; } })(await jobFor(jobId), context()) as { outputPath: string; aiReel: unknown };
+    expect(seen[1]).toBe('case-file-explainer');
+    expect(await readFile(ok.outputPath, 'utf8')).toBe('ai-bytes');
+    expect(ok.aiReel).toEqual({ aiSegments: 3, fallbackSegments: 1 });
+    const ctx = context();
+    const bad = await createAutoProduceHandler({ handlers: () => fakeHandlers([]), filesDir: () => filesDir, aiReel: async () => { throw new Error('codex not found'); } })(await jobFor(jobId), ctx) as { outputPath: string; aiReel: unknown };
+    expect(await readFile(bad.outputPath, 'utf8')).toBe('mp4-bytes');
+    expect(bad.aiReel).toBeNull();
+    expect(ctx.logs.some((l) => l.includes('dùng bản dựng thường'))).toBe(true);
+  });
+
   it('helpers: progress is monotonic across steps, file names are safe', () => {
     expect(overallProgress('script', 0)).toBe(0);
     expect(overallProgress('images', 0)).toBe(30);
