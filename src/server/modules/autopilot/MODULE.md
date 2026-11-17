@@ -15,6 +15,10 @@ Gọi lại các job handler sẵn có trong cùng job: viết kịch bản (ti�
 
 Chỉ bật khi `.env` có `VCA_URL` và `VCA_LINK_SECRET` (do `scripts\video-link.ps1` bên VCA ghi). Worker gọi RA `/app/agent/video/{poll,wait,ack,report,research}`, ký HMAC giống tác tử nhà máy (`x-vo-ts`, `x-vo-sig`). Không hỏi định kỳ: một lời gọi `wait` (≤ 50 giây) chờ tin; có tin hoặc VCA khởi động lại thì `poll`. `poll` trả lô cần nghiên cứu, video chờ nhận, video đang theo dõi (để gửi lại trạng thái thật nếu VCA lỡ báo cáo) và yêu cầu huỷ. Job `auto-produce` báo `running/done/failed` theo từng bước; job `autopilot-research` dùng Claude CLI với `WebSearch,WebFetch` (chỉ đọc) để ra tiêu đề + brief rồi gửi về VCA.
 
+## Người gác cổng (scripts/gatekeeper.mjs)
+
+Chương trình nhỏ (Node thuần, không dùng GPU) do `scripts/autostart.ps1` cài thành tác vụ ẩn khi đăng nhập Windows (`conhost --headless`). Nó gọi `/app/agent/video/gate` (chờ tin ≤ 50 giây) và nhận `{ want, busy }`: có việc (`busy`) hoặc owner bấm Bật (`want: on`) thì chạy `npm run dev` (đổi bằng `GATE_START_CMD`); rảnh `GATE_IDLE_MINUTES` phút (mặc định 15) thì tắt cả cây tiến trình và báo `idle_stop` để VCA đưa nút về Tắt; owner bấm Tắt khi không có việc thì tắt ngay. video-tool mở tay thì không đụng vào. Nhật ký `data/gatekeeper.log`, `data/video-tool.log`.
+
 ## Chưa kiểm chứng
 
 Chưa chạy thật với VCA, Claude CLI có WebSearch, render thật và lệnh giữ máy thức trên Windows; test dùng handler giả, CLI giả và MongoDB.

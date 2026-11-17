@@ -12,3 +12,4 @@ tools/explainer-3d/out/
 tools/explainer-3d/reference/
 *.log
 .DS_Store
+data/*.log
