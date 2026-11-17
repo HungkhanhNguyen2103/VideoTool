@@ -7,7 +7,7 @@ import {
 } from '../../../contracts/autopilot';
 import { ASPECT_RESOLUTIONS, CreateProjectRequestSchema } from '../../../contracts/project';
 import { enqueueJob, listJobsWithLogsByType } from '../job';
-import { createProject, deleteProject } from '../project';
+import { createProject, deleteProject, getProject } from '../project';
 
 /** Tạo dự án từ yêu cầu rồi xếp hàng một job chạy trọn quy trình (kịch bản → video). */
 export async function startAutoProduce(request: AutoProduceRequest): Promise<{ projectId: string; jobId: string }> {
@@ -37,6 +37,13 @@ export async function startAutoProduce(request: AutoProduceRequest): Promise<{ p
     await deleteProject(project.id).catch(() => undefined);
     throw error;
   }
+}
+
+/** Chạy lại quy trình cho dự án đã có (vd sau khi owner bỏ ảnh Flow vào thư mục). Các bước đã xong sẽ được bỏ qua. */
+export async function resumeAutoProduce(projectId: string, request: AutoProduceRequest): Promise<{ projectId: string; jobId: string }> {
+  await getProject(projectId);
+  const job = await enqueueJob({ type: AUTOPILOT_JOB_TYPE, projectId, maxAttempts: 2, payload: { projectId, request } });
+  return { projectId, jobId: job.id };
 }
 
 export async function listAutopilotRuns(limit = 100): Promise<AutopilotRun[]> {

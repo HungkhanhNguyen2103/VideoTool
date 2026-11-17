@@ -10,7 +10,9 @@ import { getProject, patchProjectScene, setProjectRenderFile } from '../server/m
 import { listAutopilotRuns, startAutoProduce } from '../server/modules/autopilot';
 import type { JobDoc, JobHandler } from '../server/modules/job';
 import { AutoProduceRequestSchema, overallProgress, stepFromLogs } from '../contracts/autopilot';
-import { createAutoProduceHandler, safeFileName } from './auto-produce';
+import AdmZip from 'adm-zip';
+import { readdir } from 'node:fs/promises';
+import { createAutoProduceHandler, flowDirFor, safeFileName } from './auto-produce';
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200, 5)]);
 let filesDir = '';
@@ -166,6 +168,33 @@ describe('autopilot', () => {
     await expect(createAutoProduceHandler({ handlers: () => fakeHandlers(calls, { 'generate-images': noImages }), filesDir: () => filesDir })(await jobFor(jobId), context()))
       .rejects.toThrow('Chưa tạo được ảnh cho scene 1, 2, 3');
     expect(calls).not.toContain('voiceover');
+  });
+
+  it('Google Flow by hand: stops at images with prompts.json, then imports the ZIP and finishes', async () => {
+    const flowReq = { ...request, images: { provider: 'flow-manual' as const, model: 'google-flow' }, outputDir: outDir, externalId: 'vca-flow' };
+    const { projectId, jobId } = await startAutoProduce(flowReq);
+    const calls: string[] = [];
+    const reports: { state: string; flow_dir?: string | null; flow_prompts?: string | null }[] = [];
+    const handler = createAutoProduceHandler({ handlers: () => fakeHandlers(calls), filesDir: () => filesDir, report: async (r) => { reports.push(r); } });
+    const first = await handler(await jobFor(jobId), context()) as { waitingFlow: { dir: string; missing: number[] }; renderPath: string | null };
+    const dir = flowDirFor(AutoProduceRequestSchema.parse(flowReq), filesDir);
+    expect(first.waitingFlow).toEqual({ dir, missing: [1, 2, 3] });
+    expect(first.renderPath).toBeNull();
+    expect(calls).toEqual(['script', 'visual-prompts', 'visual-prompts']);
+    expect((await readdir(dir)).sort()).toEqual(['HUONG-DAN.txt', 'prompts.json']);
+    expect(reports.at(-1)).toMatchObject({ state: 'waiting', flow_dir: dir });
+    expect(JSON.parse(reports.at(-1)!.flow_prompts!)).toHaveLength(3);
+
+    // Owner bỏ ZIP ảnh Flow vào thư mục rồi bấm làm tiếp.
+    const zip = new AdmZip();
+    for (const n of ['001', '002', '003']) zip.addFile(`SCENE_${n}_canh.png`, PNG);
+    await writeFile(path.join(dir, 'flow-anh.zip'), zip.toBuffer());
+    const done = await handler(await jobFor(jobId), context()) as { outputPath: string; waitingFlow: unknown };
+    expect(done.waitingFlow).toBeNull();
+    expect(calls.slice(3)).toEqual(['voiceover', 'align', 'render']);
+    expect((await readdir(dir)).sort()).toEqual(['HUONG-DAN.txt', 'flow-anh.da-nhap.zip', 'prompts.json']);
+    expect((await getProject(projectId)).scenes.every((scene) => scene.assetFileId)).toBe(true);
+    expect(reports.at(-1)).toMatchObject({ state: 'done' });
   });
 
   it('helpers: progress is monotonic across steps, file names are safe', () => {

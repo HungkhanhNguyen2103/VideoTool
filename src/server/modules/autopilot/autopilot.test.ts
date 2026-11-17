@@ -89,6 +89,27 @@ describe('VCA link', () => {
     expect(cancelled!.cancelRequested === true || cancelled!.status === 'cancelled').toBe(true);
   });
 
+  it('resumes a Flow video on the same project and reports waiting runs as waiting', async () => {
+    const flowSettings = AutoProduceSettingsSchema.parse({ targetDurationSec: 60, images: { provider: 'flow-manual', model: 'google-flow' } });
+    const first = await startAutoProduce({ ...flowSettings, title: 'Flow', brief: 'Video làm ảnh tay trên Flow.', referencesText: '', externalId: 'item-f' });
+    const waiting = { projectId: first.projectId, renderPath: null, outputPath: null, sceneCount: 3, imageUsdEstimate: 0, waitingFlow: { dir: 'E:\\V\\_Flow cho anh\\Flow', missing: [1] } };
+    await getCollection<{ _id: string }>('jobs').updateOne({ _id: first.jobId }, { $set: { status: 'done', progress: 30, result: waiting } });
+    const { calls, call } = recorder();
+    await handleVcaPoll(call, VcaPollSchema.parse({
+      tracked: [{ id: 'item-f', job_id: first.jobId }],
+      resume: [{ id: 'item-f', project_id: first.projectId, title: 'Flow', brief: 'Video làm ảnh tay trên Flow.', settings: flowSettings }],
+    }));
+    const ack = calls.find((c) => c.path === 'ack')!.body as { items: { id: string; job_id: string; project_id: string }[] };
+    expect(ack.items).toEqual([{ id: 'item-f', job_id: expect.any(String), project_id: first.projectId }]);
+    expect(ack.items[0]!.job_id).not.toBe(first.jobId);
+    // Video vừa được làm tiếp: không gửi lại trạng thái "chờ" của job cũ.
+    expect(calls.find((c) => c.path === 'report')).toBeUndefined();
+    const { calls: later, call: call2 } = recorder();
+    await handleVcaPoll(call2, VcaPollSchema.parse({ tracked: [{ id: 'item-f', job_id: first.jobId }] }));
+    const reports = (later.find((c) => c.path === 'report')!.body as { items: { id: string; state: string; flow_dir?: string }[] }).items;
+    expect(reports[0]).toMatchObject({ id: 'item-f', state: 'waiting', flow_dir: 'E:\\V\\_Flow cho anh\\Flow' });
+  });
+
   it('waits for news between polls and reconnects after an error', async () => {
     const order: string[] = [];
     let waits = 0;

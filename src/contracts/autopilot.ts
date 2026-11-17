@@ -21,6 +21,8 @@ export const AUTOPILOT_STEP_WEIGHTS: Record<AutopilotStep, number> = {
 };
 
 export const AUTOPILOT_JOB_TYPE = 'auto-produce';
+/** Ảnh làm tay trên Google Flow: máy dừng ở bước ảnh, ghi prompts.json vào thư mục, chờ owner bỏ ZIP ảnh vào rồi bấm làm tiếp. */
+export const AUTOPILOT_FLOW_PROVIDER = 'flow-manual';
 
 export const AutoProduceRequestSchema = z.object({
   title: z.string().trim().min(1).max(120),
@@ -32,9 +34,9 @@ export const AutoProduceRequestSchema = z.object({
   visualStylePresetId: z.enum(VISUAL_STYLE_IDS).default('cinematic'),
   referencesText: z.string().max(20_000).default(''),
   script: z.object({ backend: z.enum(['api', 'cli']).default('api'), cliModel: z.string().trim().min(1).optional() }).strict().default({ backend: 'api' }),
-  images: z.object({ provider: z.enum(IMAGE_PROVIDERS), model: z.string().trim().min(1) }).strict()
+  images: z.object({ provider: z.enum([...IMAGE_PROVIDERS, AUTOPILOT_FLOW_PROVIDER] as const), model: z.string().trim().min(1) }).strict()
     .default({ provider: 'codex-cli', model: 'gpt-image-2' })
-    .refine((value) => imageModelOption(value.provider, value.model) !== undefined, { message: 'Model ảnh không thuộc nhà cung cấp đã chọn.', path: ['model'] }),
+    .refine((value) => value.provider === AUTOPILOT_FLOW_PROVIDER || imageModelOption(value.provider, value.model) !== undefined, { message: 'Model ảnh không thuộc nhà cung cấp đã chọn.', path: ['model'] }),
   /** Thư mục trên máy để chép video xong vào (tuyệt đối). Trống: giữ trong kho của tool. */
   outputDir: z.string().trim().max(400).optional(),
   /** Mã mục bên VCA, để đối chiếu khi báo trạng thái. */
@@ -48,6 +50,8 @@ export const AutoProduceResultSchema = z.object({
   outputPath: z.string().nullable(),
   sceneCount: z.number().int().nonnegative(),
   imageUsdEstimate: z.number().nonnegative(),
+  /** Đang chờ ảnh làm tay trên Google Flow (job kết thúc, chạy lại khi owner bấm làm tiếp). */
+  waitingFlow: z.object({ dir: z.string(), missing: z.array(z.number().int()) }).nullable().default(null),
 });
 export type AutoProduceResult = z.infer<typeof AutoProduceResultSchema>;
 
@@ -130,6 +134,7 @@ export const VcaItemSchema = z.object({
   settings: AutoProduceSettingsSchema,
 });
 export const VcaTrackedSchema = z.object({ id: z.string(), job_id: z.string() });
+export const VcaResumeSchema = VcaItemSchema.extend({ project_id: z.string().min(1) });
 export const VcaPollSchema = z.object({
   /** Lô cần nghiên cứu tiêu đề. */
   research: z.array(VcaBatchSchema).default([]),
@@ -139,16 +144,21 @@ export const VcaPollSchema = z.object({
   tracked: z.array(VcaTrackedSchema).default([]),
   /** Video owner yêu cầu huỷ. */
   cancel: z.array(VcaTrackedSchema).default([]),
+  /** Video chờ ảnh Flow mà owner đã bấm "làm tiếp". */
+  resume: z.array(VcaResumeSchema).default([]),
 });
 export type VcaPoll = z.infer<typeof VcaPollSchema>;
 export const VcaWaitSchema = z.object({ timeout: z.boolean(), boot: z.string(), seq: z.number() });
 
 export type VcaItemReport = {
   id: string;
-  state: 'running' | 'done' | 'failed' | 'cancelled';
+  state: 'running' | 'waiting' | 'done' | 'failed' | 'cancelled';
   step?: AutopilotStep | null;
   progress?: number;
   error?: string | null;
   output_path?: string | null;
   render_path?: string | null;
+  flow_dir?: string | null;
+  /** prompts.json (Flow) để owner tải trên VCA. */
+  flow_prompts?: string | null;
 };

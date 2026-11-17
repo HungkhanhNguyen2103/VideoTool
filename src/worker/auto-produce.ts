@@ -1,6 +1,7 @@
-import { copyFile, mkdir, stat } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
+  AUTOPILOT_FLOW_PROVIDER,
   AUTOPILOT_STEPS,
   AutoProduceRequestSchema,
   autopilotStepLog,
@@ -17,6 +18,7 @@ import type { JobContext, JobHandler } from '../server/modules/job';
 import { getProject, patchProjectScene } from '../server/modules/project';
 import { finalizeScript, patchChapter } from '../server/modules/script';
 import { findFileById } from '../server/modules/file-store';
+import { exportScenesJson, importAssetsFromZip } from '../server/modules/asset';
 import { AppError } from '../server/shared/errors';
 
 /** Các bước gọi lại job handler sẵn có; truyền vào để tránh vòng import với registry. */
@@ -50,6 +52,23 @@ async function freePath(dir: string, base: string): Promise<string> {
   }
   throw new AppError('Không tìm được tên tệp trống trong thư mục lưu video.', 500, 'OUTPUT_NAME_EXHAUSTED');
 }
+
+/** Thư mục làm ảnh Flow tay cho một video: <thư mục lưu>\_Flow cho anh\<tiêu đề> (không có thư mục lưu: data/flow). */
+export function flowDirFor(request: AutoProduceRequest, filesDir: string): string {
+  const base = request.outputDir ? path.resolve(request.outputDir) : path.resolve(filesDir, '..', 'flow');
+  return path.join(base, '_Flow cho anh', safeFileName(request.title));
+}
+
+const FLOW_GUIDE = [
+  'ANH CHO VIDEO NAY LAM TAY TREN GOOGLE FLOW',
+  '',
+  '1. Mo prompts.json: moi canh co sceneNumber va prompt. Tao anh tren Google Flow theo tung prompt.',
+  '2. Dat ten anh SCENE_###_ten.png (### = so canh, vd SCENE_001_mo-dau.png), nen tat ca vao 1 file .zip.',
+  '3. Bo file .zip vao CHINH thu muc nay.',
+  '4. Mo Phong Video tren VCA AI, bam "Da co anh, lam tiep". May tu nhap anh, doc giong, render va luu video.',
+  '',
+  'Canh nao chua co anh thi may se dung lai o day lan nua va ghi lai prompts.json.',
+].join('\r\n');
 
 const activeImageScenes = (project: ProjectDetail) => project.scenes.filter((scene) => isSceneActive(scene) && scene.assetType === 'image');
 const sceneNumbers = (project: ProjectDetail, scenes: ProjectDetail['scenes']) => scenes.map((scene) => project.scenes.indexOf(scene) + 1);
@@ -130,8 +149,39 @@ export function createAutoProduceHandler(deps: AutoProduceDeps): JobHandler {
         project = await getProject(projectId);
       }
 
+      // 4a. Ảnh làm tay trên Google Flow: nhập ZIP có sẵn trong thư mục, còn thiếu thì ghi prompts.json và dừng chờ owner.
+      if (request.images.provider === AUTOPILOT_FLOW_PROVIDER && activeImageScenes(project).some((scene) => !scene.assetFileId)) {
+        await begin('images');
+        const dir = flowDirFor(request, deps.filesDir());
+        await mkdir(dir, { recursive: true });
+        const zips = (await readdir(dir)).filter((name) => /\.zip$/iu.test(name) && !/\.da-nhap\.zip$/iu.test(name)).sort();
+        for (const name of zips) {
+          const file = path.join(dir, name);
+          try {
+            const imported = await importAssetsFromZip(projectId, await readFile(file));
+            await context.appendLog(`Nhập ${name}: ${imported.updated} ảnh${imported.skipped.length ? `, bỏ qua ${imported.skipped.length} tệp (${imported.skipped.slice(0, 5).join(', ')})` : ''}.`);
+            await rename(file, file.replace(/\.zip$/iu, '.da-nhap.zip')).catch(() => undefined);
+          } catch (error) {
+            await context.appendLog(`Không nhập được ${name}: ${error instanceof Error ? error.message : String(error)}`);
+          }
+        }
+        project = await getProject(projectId);
+        const missing = sceneNumbers(project, activeImageScenes(project).filter((scene) => !scene.assetFileId));
+        if (missing.length) {
+          const prompts = exportScenesJson(project);
+          await writeFile(path.join(dir, 'prompts.json'), JSON.stringify(prompts, null, 2), 'utf8');
+          await writeFile(path.join(dir, 'HUONG-DAN.txt'), FLOW_GUIDE, 'utf8');
+          await context.appendLog(`Chờ ảnh từ Google Flow cho scene ${missing.join(', ')}. Thư mục: ${dir}`);
+          const waiting: AutoProduceResult = { projectId, renderPath: null, outputPath: null, sceneCount: project.scenes.filter(isSceneActive).length, imageUsdEstimate: 0, waitingFlow: { dir, missing } };
+          context.markCommitComplete?.();
+          await context.reportProgress(overallProgress('images', 0), waiting);
+          await report({ state: 'waiting', step: 'images', progress: overallProgress('images', 0), flow_dir: dir, flow_prompts: JSON.stringify(prompts) });
+          return waiting;
+        }
+      }
+
       // 4. Ảnh AI (2 lượt cho scene còn thiếu).
-      if (activeImageScenes(project).some((scene) => !scene.assetFileId)) {
+      if (request.images.provider !== AUTOPILOT_FLOW_PROVIDER && activeImageScenes(project).some((scene) => !scene.assetFileId)) {
         await begin('images');
         for (let attempt = 0; attempt < 2; attempt += 1) {
           const result = ImageGenerationResultSchema.safeParse(await run('images', 'generate-images', {
@@ -185,6 +235,7 @@ export function createAutoProduceHandler(deps: AutoProduceDeps): JobHandler {
         outputPath,
         sceneCount: project.scenes.filter(isSceneActive).length,
         imageUsdEstimate: Math.round(imageUsd * 10_000) / 10_000,
+        waitingFlow: null,
       };
       context.markCommitComplete?.();
       await context.reportProgress(100, result);

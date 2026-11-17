@@ -10,7 +10,7 @@ import {
   type VcaPoll,
 } from '../../../contracts/autopilot';
 import { cancelJob, enqueueJob } from '../job';
-import { listAutopilotRuns, startAutoProduce } from './service';
+import { listAutopilotRuns, resumeAutoProduce, startAutoProduce } from './service';
 
 /**
  * Kết nối video-tool → VCA AI (Phòng Video). Máy này luôn gọi RA (không mở cổng), ký HMAC giống tác tử nhà máy.
@@ -56,6 +56,7 @@ export async function reportVcaResearch(batchId: string, result: { ideas?: Resea
 }
 
 function runReport(run: AutopilotRun, id: string): VcaItemReport {
+  if (run.status === 'done' && run.result?.waitingFlow) return { id, state: 'waiting', step: 'images', progress: run.progress, flow_dir: run.result.waitingFlow.dir };
   if (run.status === 'done') return { id, state: 'done', step: 'deliver', progress: 100, output_path: run.result?.outputPath ?? null, render_path: run.result?.renderPath ?? null };
   if (run.status === 'failed') return { id, state: 'failed', step: run.step, progress: run.progress, error: run.error ?? 'Lỗi không rõ.' };
   if (run.status === 'cancelled') return { id, state: 'cancelled', step: run.step, progress: run.progress };
@@ -94,6 +95,15 @@ export async function handleVcaPoll(call: VcaCall, poll: VcaPoll, log: (message:
     }
   }
 
+  for (const item of poll.resume) {
+    try {
+      const started = await resumeAutoProduce(item.project_id, { ...item.settings, title: item.title, brief: item.brief, referencesText: '', externalId: item.id });
+      ack.items.push({ id: item.id, job_id: started.jobId, project_id: started.projectId });
+    } catch (error) {
+      reports.push({ id: item.id, state: 'failed', error: error instanceof Error ? error.message.slice(0, 500) : 'Không chạy tiếp được dự án.' });
+    }
+  }
+
   for (const target of poll.cancel) {
     await cancelJob(target.job_id).catch(() => undefined);
     reports.push({ id: target.id, state: 'cancelled' });
@@ -104,7 +114,7 @@ export async function handleVcaPoll(call: VcaCall, poll: VcaPoll, log: (message:
     const runs = new Map((await listAutopilotRuns(500)).map((run) => [run.jobId, run]));
     for (const target of poll.tracked) {
       const run = runs.get(target.job_id);
-      if (run && !poll.cancel.some((c) => c.id === target.id)) reports.push(runReport(run, target.id));
+      if (run && !poll.cancel.some((c) => c.id === target.id) && !poll.resume.some((r) => r.id === target.id)) reports.push(runReport(run, target.id));
     }
   }
 
