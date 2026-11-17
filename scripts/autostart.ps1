@@ -30,6 +30,6 @@ $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoi
 $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
 Register-ScheduledTask -TaskName $Name -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force | Out-Null
 Start-ScheduledTask -TaskName $Name
-Write-Host "Da cai $Name: chay an moi lan dang nhap Windows, dang chay ngay bay gio." -ForegroundColor Green
+Write-Host "Da cai ${Name}: chay an moi lan dang nhap Windows, dang chay ngay bay gio." -ForegroundColor Green
 Write-Host 'Mo Phong Video tren VCA: trang thai phai la "May san sang (video-tool dang tat)".'
 Write-Host 'Neu ban dang tu mo "npm run dev" bang tay thi tat cua so do di - tu nay de nguoi gac cong bat/tat.'
