@@ -74,7 +74,7 @@ describe('AI tự dựng', () => {
 
   it('director + parallel workers: fixes a black segment, falls back on a broken one, joins with the standard audio', async () => {
     const p = project([scene('s1', 3), scene('s2', 3), scene('s3', 3)]);
-    const prompts: { engine: string; cwd: string; readOnly?: boolean; prompt: string }[] = [];
+    const prompts: { engine: string; cwd: string; readOnly?: boolean; model?: string; prompt: string }[] = [];
     const logs: string[] = [];
     const renders: Record<number, number> = {};
     const result = await buildAiReel(p, standard, { style: 'case-file-explainer', worker: 'codex', workers: 3, segmentSec: 3 }, {
@@ -85,7 +85,7 @@ describe('AI tự dựng', () => {
       sceneImage: async () => image,
       now: () => 1,
       runAgentImpl: async (o) => {
-        prompts.push({ engine: o.engine, cwd: o.cwd, readOnly: o.readOnly, prompt: o.prompt });
+        prompts.push({ engine: o.engine, cwd: o.cwd, readOnly: o.readOnly, model: o.model, prompt: o.prompt });
         if (o.readOnly) return { ok: true, output: 'Kế hoạch:\n{"look":"đen đỏ","segments":[{"index":1,"brief":"tem ngày 938"}]}', exitCode: 0, timedOut: false };
         const n = Number(/Segment(\d+)\.tsx/u.exec(o.prompt)![1]);
         await writeFile(path.join(o.cwd, `Segment${n}.tsx`), 'export default function Segment() { return null; }');
@@ -107,7 +107,8 @@ describe('AI tự dựng', () => {
     expect(seg2Fix).toContain('khung đen');
     expect(prompts.filter((x) => x.prompt.includes('Segment3.tsx')).at(-1)!.prompt).toContain('three-stdlib');
     expect(prompts.find((x) => x.prompt.includes('Segment1.tsx'))!.prompt).toContain('tem ngày 938');
-    expect(prompts[0]).toMatchObject({ engine: 'claude', readOnly: true });
+    expect(prompts[0]).toMatchObject({ engine: 'claude', readOnly: true, model: 'opus' });
+    expect(prompts.slice(1).every((x) => x.model === undefined)).toBe(true); // tho giu model mac dinh
     expect(frames(result.output)).toBe(270);
     expect(hasAudio(result.output)).toBe(true);
     expect(JSON.parse(await readFile(path.join(result.runDir, 'plan.json'), 'utf8')).look).toBe('đen đỏ');

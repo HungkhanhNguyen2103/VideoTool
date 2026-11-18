@@ -13,7 +13,7 @@ import { planReelTimeline, type ReelSegment, type ReelTimeline } from './segment
  * Remotion song song cho từng đoạn. Máy render từng đoạn (GPU, lần lượt), soi khung đen, đoạn lỗi cho thợ sửa tối đa
  * 2 lần; vẫn lỗi thì lấy đúng đoạn đó từ bản dựng thường. Cuối cùng ghép lại và lấy tiếng của bản dựng thường.
  */
-export type AiReelSettings = { style: string; worker: AiReelEngine; director?: AiReelEngine; workers?: number; /** Độ dài mục tiêu mỗi đoạn (giây), mặc định 25 (tối đa 40). */ segmentSec?: number };
+export type AiReelSettings = { style: string; worker: AiReelEngine; director?: AiReelEngine; /** Model của đạo diễn (mặc định Opus khi đạo diễn là Claude; Hưng 18/11). */ directorModel?: string; workers?: number; /** Độ dài mục tiêu mỗi đoạn (giây), mặc định 25 (tối đa 40). */ segmentSec?: number };
 export type AiReelContext = { appendLog: (m: string) => Promise<void>; reportProgress: (pct: number) => Promise<void>; isCancelled: () => Promise<boolean> };
 export type AiReelDeps = {
   /** Thư mục ai-reel/ (có node_modules, render.mjs, vendor/). */
@@ -138,7 +138,9 @@ export async function buildAiReel(project: ProjectDetail, standardRender: string
   // 1. Đạo diễn.
   let plan: z.infer<typeof DirectorSchema> = { look: '', segments: [] };
   const director = settings.director ?? 'claude';
-  const d = await agent({ engine: director, cwd: runDir, prompt: directorPrompt({ style, timeline, title: project.title }), readDirs: [path.join(workspace, 'vendor')], timeoutMs, readOnly: true, executable: deps.executable, signal: controller.signal });
+  // Đạo diễn quyết định bố cục và nhịp cả video, mỗi video gọi 1 lần: cố định Opus thay vì model mặc định của máy (Hưng 18/11).
+  const directorModel = settings.directorModel ?? (director === 'claude' ? 'opus' : undefined);
+  const d = await agent({ engine: director, cwd: runDir, prompt: directorPrompt({ style, timeline, title: project.title }), readDirs: [path.join(workspace, 'vendor')], timeoutMs, readOnly: true, ...(directorModel ? { model: directorModel } : {}), executable: deps.executable, signal: controller.signal });
   try { plan = DirectorSchema.parse(parseJsonWithLeadingText(d.output.slice(d.output.indexOf('{')), () => undefined)); }
   catch { await ctx.appendLog(`Đạo diễn (${director}) không trả kế hoạch dùng được${d.error ? `: ${d.error}` : ''}; thợ tự dựng theo lời dẫn.`); }
   await writeFile(path.join(runDir, 'plan.json'), JSON.stringify(plan, null, 2), 'utf8');
