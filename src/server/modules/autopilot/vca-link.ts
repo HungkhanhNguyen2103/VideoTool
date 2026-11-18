@@ -65,6 +65,12 @@ export async function reportVcaResearchNote(batchId: string, note: string): Prom
 }
 
 /** Số liệu YouTube các kênh (job autopilot-stats). Lỗi gửi thì ném ra để job ghi lỗi. */
+/** Một dòng nhật ký của video gửi về thẻ video trên VCA (Hưng 18/11: thấy máy đang làm gì). */
+export async function reportVcaItemNote(id: string, note: string): Promise<void> {
+  if (!reporter || !id || !note.trim()) return;
+  await reporter('report', { items: [], notes: [{ id, note: note.slice(0, 300) }] }).catch(() => undefined);
+}
+
 export async function reportVcaStats(result: { channels: VcaChannelStats[]; skipped?: number; error?: string }): Promise<void> {
   if (!reporter) return;
   await reporter('stats', result);

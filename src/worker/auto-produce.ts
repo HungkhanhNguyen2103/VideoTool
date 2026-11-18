@@ -31,6 +31,8 @@ export type AutoProduceDeps = {
   /** Báo trạng thái về VCA (chỉ khi yêu cầu có externalId). */
   report?: (report: VcaItemReport) => Promise<void>;
   /** Chế độ AI tự dựng: dựng lại hình từ bản render thường, trả đường dẫn video mới. */
+  /** Gửi một dòng nhật ký về thẻ video trên VCA. */
+  note?: (id: string, note: string) => Promise<void>;
   aiReel?: (project: ProjectDetail, standardRender: string, build: AutoProduceRequest['build'], context: JobContext) => Promise<{ output: string; aiSegments: number; fallbackSegments: number }>;
 };
 
@@ -90,8 +92,13 @@ const activeImageScenes = (project: ProjectDetail) => project.scenes.filter((sce
 const sceneNumbers = (project: ProjectDetail, scenes: ProjectDetail['scenes']) => scenes.map((scene) => project.scenes.indexOf(scene) + 1);
 
 export function createAutoProduceHandler(deps: AutoProduceDeps): JobHandler {
-  return async (job, context) => {
-    if (await context.isCancelled()) return;
+  return async (job, rawContext) => {
+    if (await rawContext.isCancelled()) return;
+    const noteId = (job.payload as { request?: { externalId?: unknown } } | null)?.request?.externalId;
+    // Mọi dòng nhật ký của job cũng gửi về thẻ video trên VCA (không chặn job nếu mạng lỗi).
+    const context: JobContext = typeof noteId === 'string' && noteId && deps.note
+      ? { ...rawContext, appendLog: async (message: string) => { await rawContext.appendLog(message); await deps.note!(noteId, message).catch(() => undefined); } }
+      : rawContext;
     const payload = job.payload as { projectId?: unknown; request?: unknown };
     if (typeof payload.projectId !== 'string' || !payload.projectId) throw new Error('Job payload is missing projectId.');
     const projectId = payload.projectId;

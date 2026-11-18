@@ -23,7 +23,7 @@ import { findFileById } from '../server/modules/file-store';
 import path from 'node:path';
 import { keepSystemAwake } from './keep-awake';
 import { AUTOPILOT_JOB_TYPE, AUTOPILOT_RESEARCH_JOB_TYPE, AUTOPILOT_RESEARCH_PROJECT_ID, AUTOPILOT_STATS_JOB_TYPE, ResearchRequestSchema } from '../contracts/autopilot';
-import { chatWithFallback, reportVcaItem, reportVcaResearch, reportVcaResearchNote, reportVcaStats, researchIdeas, researchRadar } from '../server/modules/autopilot';
+import { chatWithFallback, reportVcaItem, reportVcaItemNote, reportVcaResearch, reportVcaResearchNote, reportVcaStats, researchIdeas, researchRadar } from '../server/modules/autopilot';
 import { formatChatMessages } from '../server/shared/claude-cli/cli-chat';
 import { runAgy } from '../server/shared/agy/agy-runner';
 import { CLAUDE_CLI_READ_TOOLS } from '../server/shared/claude-cli/cli-runner';
@@ -199,6 +199,7 @@ jobHandlers[AUTOPILOT_JOB_TYPE] = createAutoProduceHandler({
   filesDir: () => loadConfig().FILES_DIR,
   keepAwake: () => keepSystemAwake(),
   report: reportVcaItem,
+  note: reportVcaItemNote,
   aiReel: (project, standardRender, build, context) => {
     const config = loadConfig();
     return buildAiReel(project, standardRender, { style: build.style, worker: build.worker }, context, {

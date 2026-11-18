@@ -181,11 +181,13 @@ export async function buildAiReel(project: ProjectDetail, standardRender: string
       let fix: string | undefined;
       let ok = false;
       for (let attempt = 0; attempt <= MAX_FIXES && !ok; attempt += 1) {
+        await ctx.appendLog(`Đoạn ${seg.index}/${timeline.segments.length}: thợ ${settings.worker} đang viết${attempt ? ` (sửa lần ${attempt})` : ''}…`);
         const a = await agent({ engine: settings.worker, cwd: runDir, prompt: workerPrompt({ segment: seg, style, look: plan.look, brief, file, vendor: path.join(workspace, 'vendor'), ...(fix ? { fix } : {}) }), readDirs: [path.join(workspace, 'vendor')], timeoutMs, executable: deps.executable, signal: controller.signal });
         if (a.error) { fix = a.error; await ctx.appendLog(`Đoạn ${seg.index}: thợ ${settings.worker} lỗi: ${a.error}`); break; }
         try { await stat(path.join(runDir, file)); } catch { fix = `Chưa có tệp ${file}.`; await ctx.appendLog(`Đoạn ${seg.index}: thợ chưa viết ${file}${a.timedOut ? ' (quá giờ)' : ''}.`); continue; }
+        await ctx.appendLog(`Đoạn ${seg.index}/${timeline.segments.length}: đang render…`);
         const r = await renderOne(seg);
-        if (r.ok) { results.set(seg.index, r.file!); ok = true; aiOk += 1; await ctx.appendLog(`Đoạn ${seg.index}: AI dựng xong${attempt ? ` sau ${attempt} lần sửa` : ''}.`); }
+        if (r.ok) { results.set(seg.index, r.file!); ok = true; aiOk += 1; await ctx.appendLog(`Đoạn ${seg.index}/${timeline.segments.length}: AI dựng xong${attempt ? ` sau ${attempt} lần sửa` : ''}.`); }
         else { fix = r.error; await ctx.appendLog(`Đoạn ${seg.index}: lỗi lần ${attempt + 1}: ${String(r.error).split('\n')[0]!.slice(0, 300)}`); }
       }
       if (!ok) {
