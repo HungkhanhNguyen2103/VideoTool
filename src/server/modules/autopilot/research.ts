@@ -119,6 +119,7 @@ export async function researchRadar(request: ResearchRequest, chat: ResearchChat
   let insights: ResearchInsights | null = null;
   for (let round = 1; round <= 3 && ideas.length < request.count; round += 1) {
     const need = request.count - ideas.length;
+    await log(`Radar lượt ${round}: đang hỏi AI xem kênh đối thủ (cần thêm ${need} ý tưởng)…`);
     const raw = await chat(buildRadarMessages(radarRequest, need, [...request.avoidTitles, ...ideas.map((idea) => idea.title)], insights));
     let parsed: z.infer<typeof RadarResponseSchema>;
     try {
@@ -174,6 +175,7 @@ export async function researchIdeas(request: ResearchRequest, chat: ResearchChat
   const ideas: ResearchIdea[] = [];
   for (let round = 1; round <= 3 && ideas.length < request.count; round += 1) {
     const need = request.count - ideas.length;
+    await log(`Lượt nghiên cứu ${round}: đang hỏi AI tìm trên web (cần thêm ${need} ý tưởng)…`);
     const raw = await chat(buildResearchMessages(request, need, [...request.avoidTitles, ...ideas.map((idea) => idea.title)]));
     let parsed: z.infer<typeof ResponseSchema>;
     try {

@@ -1,4 +1,4 @@
 export { autopilotRouter } from './routes';
 export { listAutopilotRuns, resumeAutoProduce, startAutoProduce } from './service';
 export { buildRadarMessages, buildResearchMessages, chatWithFallback, normalizeInsights, researchIdeas, researchRadar, type ResearchChat } from './research';
-export { createVcaCall, handleVcaPoll, reportVcaItem, reportVcaResearch, reportVcaStats, setVcaReporter, startVcaLink, vcaSignature, type VcaCall } from './vca-link';
+export { createVcaCall, handleVcaPoll, reportVcaItem, reportVcaResearch, reportVcaResearchNote, reportVcaStats, setVcaReporter, startVcaLink, vcaSignature, type VcaCall } from './vca-link';

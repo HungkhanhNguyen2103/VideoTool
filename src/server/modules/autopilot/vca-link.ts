@@ -58,6 +58,12 @@ export async function reportVcaResearch(batchId: string, result: { ideas?: Resea
   await reporter('research', { batch_id: batchId, ...result });
 }
 
+/** Nhật ký ngắn của lô nghiên cứu (VCA hiện trên thẻ lô). Không chặn job nếu gửi lỗi. */
+export async function reportVcaResearchNote(batchId: string, note: string): Promise<void> {
+  if (!reporter || !batchId || !note.trim()) return;
+  await reporter('report', { items: [], research: [{ id: batchId, note: note.slice(0, 300) }] }).catch(() => undefined);
+}
+
 /** Số liệu YouTube các kênh (job autopilot-stats). Lỗi gửi thì ném ra để job ghi lỗi. */
 export async function reportVcaStats(result: { channels: VcaChannelStats[]; skipped?: number; error?: string }): Promise<void> {
   if (!reporter) return;

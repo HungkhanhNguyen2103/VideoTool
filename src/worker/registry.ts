@@ -23,7 +23,7 @@ import { findFileById } from '../server/modules/file-store';
 import path from 'node:path';
 import { keepSystemAwake } from './keep-awake';
 import { AUTOPILOT_JOB_TYPE, AUTOPILOT_RESEARCH_JOB_TYPE, AUTOPILOT_RESEARCH_PROJECT_ID, AUTOPILOT_STATS_JOB_TYPE, ResearchRequestSchema } from '../contracts/autopilot';
-import { chatWithFallback, reportVcaItem, reportVcaResearch, reportVcaStats, researchIdeas, researchRadar } from '../server/modules/autopilot';
+import { chatWithFallback, reportVcaItem, reportVcaResearch, reportVcaResearchNote, reportVcaStats, researchIdeas, researchRadar } from '../server/modules/autopilot';
 import { formatChatMessages } from '../server/shared/claude-cli/cli-chat';
 import { runAgy } from '../server/shared/agy/agy-runner';
 import { CLAUDE_CLI_READ_TOOLS } from '../server/shared/claude-cli/cli-runner';
@@ -221,6 +221,8 @@ jobHandlers[AUTOPILOT_RESEARCH_JOB_TYPE] = async (job, context) => {
   try {
     const request = ResearchRequestSchema.parse(payload.research);
     const config = loadConfig();
+    // Mỗi dòng nhật ký của job cũng gửi về thẻ lô trên VCA (Hưng 18/11: xem được máy đang làm gì).
+    const log = async (message: string) => { await context.appendLog(message); if (batchId) await reportVcaResearchNote(batchId, message); };
     const controller = new AbortController();
     const agy = async (messages: Parameters<typeof formatChatMessages>[0]) => {
       if (await context.isCancelled()) controller.abort();
@@ -237,16 +239,16 @@ jobHandlers[AUTOPILOT_RESEARCH_JOB_TYPE] = async (job, context) => {
         context,
       });
       return (messages) => claude.chat(messages, { stepLabel: 'research' });
-    }, context.appendLog);
+    }, log);
     if (request.radar) {
-      await context.appendLog(`Radar đối thủ cho kênh "${request.radar.channel.slice(0, 60)}" (${request.radar.competitors.length} đối thủ): cần ${request.count} ý tưởng.`);
-      const { ideas, insights } = await researchRadar(request, chat, context.appendLog);
+      await log(`Radar đối thủ cho kênh "${request.radar.channel.slice(0, 60)}" (${request.radar.competitors.length} đối thủ): cần ${request.count} ý tưởng.`);
+      const { ideas, insights } = await researchRadar(request, chat, log);
       if (batchId) await reportVcaResearch(batchId, { ideas, insights });
       await context.reportProgress(100);
       return { ideas, insights };
     }
-    await context.appendLog(`Nghiên cứu "${request.topic.slice(0, 80)}": cần ${request.count} ý tưởng.`);
-    const ideas = await researchIdeas(request, chat, context.appendLog);
+    await log(`Nghiên cứu "${request.topic.slice(0, 80)}": cần ${request.count} ý tưởng.`);
+    const ideas = await researchIdeas(request, chat, log);
     if (batchId) await reportVcaResearch(batchId, { ideas });
     await context.reportProgress(100);
     return { ideas };
