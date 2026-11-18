@@ -42,3 +42,17 @@ Bạn đang ở trong thư mục của MỘT lần dựng (`ai-reel/runs/<id>/`)
 **Font.** Chỉ dùng font đã nạp bằng `loadFont("normal", {...})` với subsets ["vietnamese","latin"]; không để rơi về font mặc định (Times New Roman). Đặt `fontFamily` cho MỌI phần tử chữ, kể cả `<text>` trong SVG.
 
 **Nền ảnh không quá tối.** Lớp phủ tối trên ảnh tối đa 35%; ảnh vẫn phải nhìn rõ.
+
+## Ảnh và đồ họa phải hợp nhau (BẮT BUỘC)
+
+Mỗi cảnh chọn MỘT trong ba kiểu, không trộn:
+1. **Cảnh ảnh**: ảnh minh họa là nhân vật chính, toàn khung, chuyển động camera nhẹ. Trên ảnh chỉ có chữ khóa và tối đa 1–2 nhãn chỉ vào vật CÓ THẬT trong ảnh. Không vẽ thêm ký hiệu (thuyền, cọc, mũi tên, thước nước) lên ảnh.
+2. **Cảnh sơ đồ**: giải thích diễn biến (thủy triều lên/xuống, đội hình, đường đi). Ảnh lùi về làm nền: làm mờ (blur 12–20px) và tối 55–65%, hoặc thu nhỏ thành khung nhỏ ở một góc. Sơ đồ (đường nước, hàng cọc, ký hiệu thuyền) vẽ rõ ràng trên nền đó, chiếm phần chính của khung.
+3. **Cảnh số liệu / so sánh**: thẻ chữ hoặc số trên nền tối hoặc ảnh đã làm mờ.
+
+Luật đi kèm:
+- Không vẽ ký hiệu đè lên đúng vật đó đã có trong ảnh (vd ảnh đã có cọc thì không vẽ thêm hàng cọc vàng lên trên; ảnh đã có thuyền thì không thả thuyền ký hiệu lên). Muốn chỉ vào thì dùng nhãn và đường dẫn.
+- Ký hiệu trong sơ đồ phải đơn giản, cùng một kiểu suốt video (cùng hình thuyền, cùng hình cọc, cùng màu theo ý nghĩa) và đủ lớn để thấy rõ trên điện thoại.
+- Thước nước, bảng chú giải và các vật dùng chung chỉ xuất hiện trong CẢNH SƠ ĐỒ, không treo cố định trên mọi cảnh ảnh.
+- Chuyển từ cảnh ảnh sang cảnh sơ đồ phải có chuyển cảnh rõ (ảnh mờ dần và tối lại, rồi sơ đồ vẽ lên), không để ký hiệu đột ngột hiện đè lên ảnh đang sắc nét.
+- Đạo diễn: trong brief của từng đoạn, ghi rõ mỗi cảnh thuộc kiểu 1, 2 hay 3. Không quá một nửa số cảnh trong video là kiểu 2.
