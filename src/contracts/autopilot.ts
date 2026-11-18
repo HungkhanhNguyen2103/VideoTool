@@ -234,5 +234,9 @@ export type VcaItemReport = {
   flow_dir?: string | null;
   /** prompts.json (Flow) để owner tải trên VCA. */
   flow_prompts?: string | null;
+  /** Ảnh Flow: số cảnh đã nhận, cảnh còn thiếu; flow_ready = đủ ảnh, VCA cho làm tiếp. */
+  flow_have?: number;
+  flow_missing?: number[];
+  flow_ready?: boolean;
   publish?: AutoProduceResult['publish'];
 };

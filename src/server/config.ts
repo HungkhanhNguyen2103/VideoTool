@@ -44,6 +44,8 @@ const EnvSchema = z.object({
   // Kết nối với VCA AI (Phòng Video). Trống = không kết nối. Khoá do scripts\video-link.ps1 bên VCA ghi, không dán tay.
   VCA_URL: z.string().trim().default(''),
   VCA_LINK_SECRET: z.string().trim().default(''),
+  // Ảnh Google Flow: thư mục Prompt Runner tải ảnh về (trống = thư mục Downloads của Windows). "off" = tắt tự nhận.
+  FLOW_DOWNLOADS_DIR: z.string().trim().default(''),
   GOOGLE_OAUTH_CLIENT_ID: z.string().default(''),
   GOOGLE_OAUTH_CLIENT_SECRET: z.string().default(''),
   YOUTUBE_TOKEN_ENCRYPTION_KEY: z.string().default(''),

@@ -13,6 +13,7 @@ import { AutoProduceRequestSchema, overallProgress, stepFromLogs } from '../cont
 import AdmZip from 'adm-zip';
 import { readdir } from 'node:fs/promises';
 import { createAutoProduceHandler, flowDirFor, safeFileName } from './auto-produce';
+import { flowCode } from './flow-inbox';
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200, 5)]);
 let filesDir = '';
@@ -174,7 +175,7 @@ describe('autopilot', () => {
     const flowReq = { ...request, images: { provider: 'flow-manual' as const, model: 'google-flow' }, outputDir: outDir, externalId: 'vca-flow' };
     const { projectId, jobId } = await startAutoProduce(flowReq);
     const calls: string[] = [];
-    const reports: { state: string; flow_dir?: string | null; flow_prompts?: string | null }[] = [];
+    const reports: { state: string; flow_dir?: string | null; flow_prompts?: string | null; flow_missing?: number[]; flow_have?: number }[] = [];
     const handler = createAutoProduceHandler({ handlers: () => fakeHandlers(calls), filesDir: () => filesDir, report: async (r) => { reports.push(r); } });
     const first = await handler(await jobFor(jobId), context()) as { waitingFlow: { dir: string; missing: number[] }; renderPath: string | null };
     const dir = flowDirFor(AutoProduceRequestSchema.parse(flowReq), filesDir);
@@ -184,6 +185,8 @@ describe('autopilot', () => {
     expect((await readdir(dir)).sort()).toEqual(['HUONG-DAN.txt', 'prompts.json']);
     expect(reports.at(-1)).toMatchObject({ state: 'waiting', flow_dir: dir });
     expect(JSON.parse(reports.at(-1)!.flow_prompts!)).toHaveLength(3);
+    expect(JSON.parse(reports.at(-1)!.flow_prompts!)[0].title.startsWith(flowCode(projectId) + '_')).toBe(true);
+    expect(reports.at(-1)).toMatchObject({ flow_missing: [1, 2, 3], flow_have: 0 });
 
     // Owner bỏ ZIP ảnh Flow vào thư mục rồi bấm làm tiếp.
     const zip = new AdmZip();

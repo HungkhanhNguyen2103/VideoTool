@@ -5,7 +5,12 @@ import { configureVideoModule } from '../server/modules/video';
 import { configureAssetModule } from '../server/modules/asset';
 import { configureFileStore, configureVisualStylePacks } from '../server/modules/file-store';
 import { enqueueJob, getActiveJobByType } from '../server/modules/job';
-import { createVcaCall, startVcaLink } from '../server/modules/autopilot';
+import { createVcaCall, listAutopilotRuns, reportVcaItem, reportVcaItemNote, resumeAutoProduce, startVcaLink } from '../server/modules/autopilot';
+import os from 'node:os';
+import path from 'node:path';
+import { AUTOPILOT_JOB_TYPE, AutoProduceRequestSchema } from '../contracts/autopilot';
+import { listJobsWithLogsByType } from '../server/modules/job';
+import { startFlowInbox, type FlowWaiting } from './flow-inbox';
 import { logger } from '../server/shared/logger';
 
 export type WorkerLoopOptions = {
@@ -50,6 +55,18 @@ export function createWorkerLoop(options: WorkerLoopOptions) {
   return { tick, start, stop, isClosing: () => closing };
 }
 
+/** Video đang chờ ảnh Flow: lượt chạy mới nhất của mỗi dự án dừng ở bước ảnh. */
+async function listFlowWaiting(): Promise<FlowWaiting[]> {
+  const latest = new Map<string, Awaited<ReturnType<typeof listAutopilotRuns>>[number]>();
+  for (const run of await listAutopilotRuns(200)) {
+    const prev = latest.get(run.projectId);
+    if (!prev || run.updatedAt > prev.updatedAt) latest.set(run.projectId, run);
+  }
+  return [...latest.values()].flatMap((run) => run.result?.waitingFlow && run.result.waitingFlow.missing.length
+    ? [{ projectId: run.projectId, externalId: run.externalId, dir: run.result.waitingFlow.dir, missing: run.result.waitingFlow.missing }]
+    : []);
+}
+
 async function main(): Promise<void> {
   const config = loadConfig();
   await connectDb(config.MONGODB_URI, config.MONGODB_DB);
@@ -71,11 +88,29 @@ async function main(): Promise<void> {
     ? startVcaLink({ call: createVcaCall({ url: config.VCA_URL, secret: config.VCA_LINK_SECRET }), log: (message) => logger.info(message) })
     : null;
   if (vcaLink) logger.info(`VCA: đang kết nối ${config.VCA_URL}`);
+  const flowInbox = config.FLOW_DOWNLOADS_DIR.toLowerCase() === 'off' ? null : startFlowInbox({
+    downloadsDir: config.FLOW_DOWNLOADS_DIR || path.join(os.homedir(), 'Downloads'),
+    listWaiting: listFlowWaiting,
+    log: (message) => logger.info(message),
+    onStatus: async (s) => {
+      if (!s.waiting.externalId) return;
+      await reportVcaItem({ id: s.waiting.externalId, state: 'waiting', step: 'images', flow_dir: s.waiting.dir, flow_have: s.have.length, flow_missing: s.missing, ...(s.ready ? { flow_ready: true } : {}) });
+      if (s.have.length) await reportVcaItemNote(s.waiting.externalId, s.ready ? `Đủ ${s.have.length} ảnh Flow, máy làm tiếp.` : `Đã nhận ${s.have.length}/${s.have.length + s.missing.length} ảnh Flow, còn thiếu cảnh ${s.missing.slice(0, 12).join(', ')}.`);
+    },
+    // Không có VCA (chạy tay trong video-tool): tự xếp lại job; có VCA thì VCA trả lệnh làm tiếp qua lượt poll.
+    onReady: async (s) => {
+      if (s.waiting.externalId && vcaLink) return;
+      const job = (await listJobsWithLogsByType(AUTOPILOT_JOB_TYPE, 200)).filter((j) => j.summary.projectId === s.waiting.projectId).sort((x, y) => y.summary.updatedAt.localeCompare(x.summary.updatedAt))[0];
+      const request = AutoProduceRequestSchema.safeParse((job?.payload as { request?: unknown } | null | undefined)?.request);
+      if (request.success) { await resumeAutoProduce(s.waiting.projectId, request.data); logger.info(`Flow: đủ ảnh, chạy tiếp dự án ${s.waiting.projectId}.`); }
+    },
+  });
 
   const shutdown = (signal: string) => {
     logger.info(`${signal} received, worker shutting down`);
     const force = setTimeout(() => process.exit(1), 10_000);
     force.unref();
+    flowInbox?.stop();
     void Promise.all([loop.stop(), vcaLink?.stop()]).then(() => closeDb()).finally(() => process.exit(0));
   };
   process.on('SIGINT', () => shutdown('SIGINT'));

@@ -1,5 +1,7 @@
 import { copyFile, mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import AdmZip from 'adm-zip';
+import { flowTitle } from './flow-inbox';
 import {
   AUTOPILOT_FLOW_PROVIDER,
   AUTOPILOT_STEPS,
@@ -68,10 +70,11 @@ export function flowDirFor(request: AutoProduceRequest, filesDir: string): strin
 const FLOW_GUIDE = [
   'ANH CHO VIDEO NAY LAM TAY TREN GOOGLE FLOW',
   '',
-  '1. Mo prompts.json: moi canh co sceneNumber va prompt. Tao anh tren Google Flow theo tung prompt.',
-  '2. Dat ten anh SCENE_###_ten.png (### = so canh, vd SCENE_001_mo-dau.png), nen tat ca vao 1 file .zip.',
-  '3. Bo file .zip vao CHINH thu muc nay.',
-  '4. Mo Phong Video tren VCA AI, bam "Da co anh, lam tiep". May tu nhap anh, doc giong, render va luu video.',
+  'Cach nhanh: tren VCA bam "Chep prompt", dan vao Prompt Runner (Import Production JSON), Generate All roi Download All.',
+  'May tu nhan anh trong thu muc Tai ve (Downloads), du canh thi tu lam tiep.',
+  '',
+  'Cach tay: tao anh theo prompts.json, dat ten SCENE_###_ten.png (### = so canh), bo anh rieng hoac 1 file .zip vao CHINH thu muc nay,',
+  'roi bam "Da co anh, lam tiep" tren VCA.',
   '',
   'Canh nao chua co anh thi may se dung lai o day lan nua va ghi lai prompts.json.',
 ].join('\r\n');
@@ -188,17 +191,33 @@ export function createAutoProduceHandler(deps: AutoProduceDeps): JobHandler {
             await context.appendLog(`Không nhập được ${name}: ${error instanceof Error ? error.message : String(error)}`);
           }
         }
+        // Ảnh rời (máy tự chuyển từ thư mục Tải về, hoặc owner bỏ vào): gom thành ZIP trong bộ nhớ rồi nhập như trên.
+        const loose = (await readdir(dir)).filter((name) => /^SCENE_\d{3}_.+\.(png|jpe?g|webp)$/iu.test(name)).sort();
+        if (loose.length) {
+          const zip = new AdmZip();
+          for (const name of loose) zip.addFile(name, await readFile(path.join(dir, name)));
+          try {
+            const imported = await importAssetsFromZip(projectId, zip.toBuffer());
+            await context.appendLog(`Nhập ${imported.updated} ảnh Flow từ thư mục${imported.skipped.length ? `, bỏ qua ${imported.skipped.length} tệp (${imported.skipped.slice(0, 5).join(', ')})` : ''}.`);
+            const done = path.join(dir, 'da-nhap');
+            await mkdir(done, { recursive: true });
+            for (const name of loose) await rename(path.join(dir, name), path.join(done, name)).catch(() => undefined);
+          } catch (error) {
+            await context.appendLog(`Không nhập được ảnh rời: ${error instanceof Error ? error.message : String(error)}`);
+          }
+        }
         project = await getProject(projectId);
         const missing = sceneNumbers(project, activeImageScenes(project).filter((scene) => !scene.assetFileId));
         if (missing.length) {
-          const prompts = exportScenesJson(project);
+          // Chỉ gửi cảnh còn thiếu (đỡ tốn lượt Flow); title có mã video để ảnh tải về tự tìm đúng video.
+          const prompts = exportScenesJson(project).filter((p) => missing.includes(p.sceneNumber)).map((p) => ({ ...p, title: flowTitle(projectId, p.title) }));
           await writeFile(path.join(dir, 'prompts.json'), JSON.stringify(prompts, null, 2), 'utf8');
           await writeFile(path.join(dir, 'HUONG-DAN.txt'), FLOW_GUIDE, 'utf8');
           await context.appendLog(`Chờ ảnh từ Google Flow cho scene ${missing.join(', ')}. Thư mục: ${dir}`);
           const waiting: AutoProduceResult = { projectId, renderPath: null, outputPath: null, sceneCount: project.scenes.filter(isSceneActive).length, imageUsdEstimate: 0, waitingFlow: { dir, missing }, aiReel: null, publish: null };
           context.markCommitComplete?.();
           await context.reportProgress(overallProgress('images', 0), waiting);
-          await report({ state: 'waiting', step: 'images', progress: overallProgress('images', 0), flow_dir: dir, flow_prompts: JSON.stringify(prompts) });
+          await report({ state: 'waiting', step: 'images', progress: overallProgress('images', 0), flow_dir: dir, flow_prompts: JSON.stringify(prompts), flow_missing: missing, flow_have: 0 });
           return waiting;
         }
       }
