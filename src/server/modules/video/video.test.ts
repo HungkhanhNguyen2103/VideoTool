@@ -671,18 +671,25 @@ describe('video orchestration services', () => {
     expect(storedScene.durationSec).toBe(2.55);
   });
 
-  it('gives an actionable Vietnamese error when preliminary pause alignment fails', async () => {
+  it('voice that does not match the narration: regenerates once, then keeps the scene without pauses instead of failing', async () => {
     const project = await seedVoiceProject();
+    await patchProjectScene(project.id, 'scene-1', { narration: 'First, narration. Next' });
     await setProjectVoicePauses(project.id, 0.35, 0.15);
-    mocks.synthesize.mockResolvedValue(Buffer.from('raw voice'));
+    mocks.synthesize.mockResolvedValueOnce(Buffer.from('raw voice 1')).mockResolvedValueOnce(Buffer.from('raw voice 2'));
     mocks.applyTempoOnly.mockResolvedValue(Buffer.from('tempo voice'));
+    mocks.masterAudio.mockImplementation(async (buffer: Buffer) => buffer);
     mocks.probeAudioDuration.mockResolvedValue(2);
-    mocks.requestWhisperAlignment.mockResolvedValue([]);
+    mocks.requestWhisperAlignment.mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([
+      { word: 'First,', start: 0.2, end: 0.4, probability: 0.99 },
+      { word: 'narration.', start: 0.6, end: 0.9, probability: 0.99 },
+      { word: 'Next', start: 1.1, end: 1.3, probability: 0.99 },
+    ]);
 
-    await expect(generateSceneVoiceover(project.id, 'scene-1')).rejects.toMatchObject({
-      code: 'VOICEOVER_PAUSE_ALIGNMENT_FAILED',
-      message: expect.stringContaining('đặt cả hai khoảng nghỉ về 0'),
-    });
+    const result = await generateSceneVoiceover(project.id, 'scene-1');
+    expect(mocks.synthesize).toHaveBeenCalledTimes(2);
+    expect(mocks.masterAudio).toHaveBeenCalledOnce();
+    expect(mocks.masterAudio.mock.calls[0]?.[0]).toEqual(Buffer.from('raw voice 2'));
+    expect(result.audioFileId).toBeTruthy();
   });
 
   it('does not attach audio synthesized from narration that changed in flight', async () => {

@@ -45,28 +45,30 @@ async function generateSceneVoiceoverWithPauseSummary(
   const commaPauseSec = project.commaPauseSec ?? 0;
   let pausesInserted = 0;
   let pausesSkipped = 0;
-  const raw = await getTtsClient().synthesize(scene.narration, {
-    ...options,
-    voice,
-    speed,
-  });
-  let mastered: Buffer;
+  const synth = () => getTtsClient().synthesize(scene.narration, { ...options, voice, speed });
+  let raw = await synth();
+  let mastered: Buffer | null = null;
   if (sentencePauseSec > 0 || commaPauseSec > 0) {
-    const tempoAudio = await applyTempoOnly(raw, speed);
-    const tempoDurationSec = await probeAudioDuration(tempoAudio);
-    const whisperWords = await requestWhisperAlignment(tempoAudio, scene.narration);
-    const preliminary = alignNarrationWords(scene.narration, whisperWords, tempoDurationSec);
-    if (!preliminary.words) {
-      throw new AppError(`Căn chỉnh khoảng lặng cho scene ${sceneNumber} thất bại; đặt cả hai khoảng nghỉ về 0 để tạo voice không có khoảng nghỉ. Lý do: ${preliminary.reason}`, 502, 'VOICEOVER_PAUSE_ALIGNMENT_FAILED');
+    // Căn khoảng nghỉ cần giọng khớp lời dẫn. Giọng đọc lệch (nuốt / thêm chữ) thì đọc lại 1 lần;
+    // vẫn lệch thì làm cảnh này không chèn khoảng nghỉ thay vì dừng cả video (Hưng 18/11).
+    for (let attempt = 0; attempt < 2 && !mastered; attempt += 1) {
+      if (attempt > 0) raw = await synth();
+      const tempoAudio = await applyTempoOnly(raw, speed);
+      const tempoDurationSec = await probeAudioDuration(tempoAudio);
+      const whisperWords = await requestWhisperAlignment(tempoAudio, scene.narration);
+      const preliminary = alignNarrationWords(scene.narration, whisperWords, tempoDurationSec);
+      if (!preliminary.words) {
+        logger.warn(`Voiceover scene ${sceneNumber}: pause alignment failed (${preliminary.reason})${attempt ? '; using no pauses for this scene' : '; regenerating once'}.`);
+        continue;
+      }
+      const pausePlan = buildPausePlan(preliminary.words, 1, sentencePauseSec, commaPauseSec);
+      const insertion = insertFadedPausesIntoPcm16MonoWav(tempoAudio, pausePlan.targets, 10);
+      pausesInserted = insertion.placements.length;
+      pausesSkipped = pausePlan.skipped.length + insertion.skipped.length;
+      mastered = await masterAudio(insertion.wav, 1);
     }
-    const pausePlan = buildPausePlan(preliminary.words, 1, sentencePauseSec, commaPauseSec);
-    const insertion = insertFadedPausesIntoPcm16MonoWav(tempoAudio, pausePlan.targets, 10);
-    pausesInserted = insertion.placements.length;
-    pausesSkipped = pausePlan.skipped.length + insertion.skipped.length;
-    mastered = await masterAudio(insertion.wav, 1);
-  } else {
-    mastered = await masterAudio(raw, speed);
   }
+  if (!mastered) mastered = await masterAudio(raw, speed);
   logger.info(`Voiceover scene ${sceneNumber}: pauses placed=${pausesInserted}, skipped=${pausesSkipped}.`);
   const voiceoverDurationSec = await probeAudioDuration(mastered);
   const durationSec = durationWithTail(voiceoverDurationSec, project.sceneTailSec);
