@@ -1,16 +1,18 @@
 import { createHash, createHmac } from 'node:crypto';
 import {
   AUTOPILOT_RESEARCH_JOB_TYPE,
+  AUTOPILOT_STATS_JOB_TYPE,
   AUTOPILOT_RESEARCH_PROJECT_ID,
   VcaPollSchema,
   VcaWaitSchema,
   type AutopilotRun,
   type ResearchIdea,
   type ResearchInsights,
+  type VcaChannelStats,
   type VcaItemReport,
   type VcaPoll,
 } from '../../../contracts/autopilot';
-import { cancelJob, enqueueJob } from '../job';
+import { cancelJob, enqueueJob, getActiveJobByType } from '../job';
 import { listAutopilotRuns, resumeAutoProduce, startAutoProduce } from './service';
 
 /**
@@ -56,6 +58,12 @@ export async function reportVcaResearch(batchId: string, result: { ideas?: Resea
   await reporter('research', { batch_id: batchId, ...result });
 }
 
+/** Số liệu YouTube các kênh (job autopilot-stats). Lỗi gửi thì ném ra để job ghi lỗi. */
+export async function reportVcaStats(result: { channels: VcaChannelStats[]; skipped?: number; error?: string }): Promise<void> {
+  if (!reporter) return;
+  await reporter('stats', result);
+}
+
 function runReport(run: AutopilotRun, id: string): VcaItemReport {
   if (run.status === 'done' && run.result?.waitingFlow) return { id, state: 'waiting', step: 'images', progress: run.progress, flow_dir: run.result.waitingFlow.dir };
   if (run.status === 'done') return { id, state: 'done', step: 'deliver', progress: 100, output_path: run.result?.outputPath ?? null, render_path: run.result?.renderPath ?? null, publish: run.result?.publish ?? null };
@@ -66,7 +74,7 @@ function runReport(run: AutopilotRun, id: string): VcaItemReport {
 
 /** Một lượt xử lý thư từ VCA: nhận lô nghiên cứu, nhận video, huỷ, và đối chiếu trạng thái. */
 export async function handleVcaPoll(call: VcaCall, poll: VcaPoll, log: (message: string) => void = () => undefined): Promise<void> {
-  const ack: { research: { id: string; job_id: string }[]; items: { id: string; job_id: string; project_id: string }[] } = { research: [], items: [] };
+  const ack: { research: { id: string; job_id: string }[]; items: { id: string; job_id: string; project_id: string }[]; stats?: string } = { research: [], items: [] };
   const reports: VcaItemReport[] = [];
 
   for (const batch of poll.research) {
@@ -120,7 +128,15 @@ export async function handleVcaPoll(call: VcaCall, poll: VcaPoll, log: (message:
     }
   }
 
-  if (ack.research.length || ack.items.length) await call('ack', ack);
+  // Số liệu YouTube: một job gom tất cả kênh; đang có job chạy thì báo lại mã job đó (không xếp trùng).
+  if (poll.stats) {
+    const active = await getActiveJobByType(AUTOPILOT_RESEARCH_PROJECT_ID, AUTOPILOT_STATS_JOB_TYPE);
+    const job = active ?? await enqueueJob({ type: AUTOPILOT_STATS_JOB_TYPE, projectId: AUTOPILOT_RESEARCH_PROJECT_ID, maxAttempts: 1, payload: { projectId: AUTOPILOT_RESEARCH_PROJECT_ID } });
+    ack.stats = job.id;
+    if (!active) log('VCA: nhận yêu cầu cập nhật số liệu YouTube.');
+  }
+
+  if (ack.research.length || ack.items.length || ack.stats) await call('ack', ack);
   if (reports.length) await call('report', { items: reports });
 }
 

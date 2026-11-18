@@ -2,6 +2,7 @@ export { createYoutubeRouter } from './routes';
 export { createYoutubeProjectRouter } from './project-routes';
 export { ensureYoutubeIndexes } from './indexes';
 export { syncYoutubeChannel } from './sync';
+export { collectYoutubeVcaStats, summarizeYoutubeChannel, VCA_STATS_VIDEO_LIMIT } from './vca-snapshot';
 export { generateYoutubeReviewV2, getYoutubeReviewV2, youtubeReviewJobScope } from './review-v2-service';
 export { getYoutubeIdeas, buildYoutubeIdeaRunPacket, generateYoutubeVideoIdeas, handoffYoutubeIdeaToProject, updateYoutubeIdea, deleteYoutubeIdea, youtubeVideoIdeasJobScope, YOUTUBE_VIDEO_IDEAS_JOB_TYPE } from './idea-service';
 export { runYoutubeIdeaPipeline, validateYoutubeIdea, validateYoutubeIdeaV2Complete } from './idea-engine';

@@ -27,6 +27,14 @@ Sau bước render thường (giữ làm nguồn tiếng và dự phòng), video
 
 Chương trình nhỏ (Node thuần, không dùng GPU) do `scripts/autostart.ps1` cài thành tác vụ ẩn khi đăng nhập Windows (`conhost --headless`). Nó gọi `/app/agent/video/gate` (chờ tin ≤ 50 giây) và nhận `{ want, busy }`: có việc (`busy`) hoặc owner bấm Bật (`want: on`) thì chạy `npm run dev` (đổi bằng `GATE_START_CMD`); rảnh `GATE_IDLE_MINUTES` phút (mặc định 15) thì tắt cả cây tiến trình và báo `idle_stop` để VCA đưa nút về Tắt; owner bấm Tắt khi không có việc thì tắt ngay. video-tool mở tay thì không đụng vào. Nhật ký `data/gatekeeper.log`, `data/video-tool.log`.
 
+## Radar đối thủ (job `autopilot-research` có `radar`)
+
+Lô radar từ VCA mang `radar {channel, competitors, performance?}`. `runAgy` (Antigravity CLI, gói Google AI Pro) chạy trước; lỗi/treo/hết lượt thì `chatWithFallback` chuyển sang Claude CLI (WebSearch/WebFetch chỉ đọc). Kết quả `{ideas, insights}` gửi `/app/agent/video/research`. `performance {good[], weak[]}` (video tốt / kém của chính kênh, VCA lấy từ số liệu YouTube) được đưa vào prompt để làm thêm hướng tốt, tránh hướng kém.
+
+## Số liệu YouTube cho VCA (job `autopilot-stats`, GĐ3)
+
+`poll.stats = true` → xếp đúng một job `autopilot-stats` (đang có job thì dùng lại) và báo mã job qua `ack.stats`. Job chạy trong worker (`src/worker/registry.ts`): `collectYoutubeVcaStats` của module `youtube` đồng bộ lần lượt các kênh đã kết nối (OAuth chỉ đọc; lỗi một kênh không dừng kênh khác; kênh cần kết nối lại thì không đồng bộ) rồi tóm tắt từ dữ liệu đã lưu: người đăng ký, 28 ngày (lượt xem, phút xem, sub mới) so với 28 ngày trước, tối đa 40 video công khai mới nhất (lượt xem, thích, bình luận, lượt xem/ngày, % xem trung bình). Gửi `/app/agent/video/stats`; không có kênh nào thì gửi `error`. Không gửi token, email hay đường dẫn máy.
+
 ## Chưa kiểm chứng
 
 Chưa chạy thật với VCA, Claude CLI có WebSearch, render thật và lệnh giữ máy thức trên Windows; test dùng handler giả, CLI giả và MongoDB.

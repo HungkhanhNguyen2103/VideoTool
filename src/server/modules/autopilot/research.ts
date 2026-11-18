@@ -39,6 +39,18 @@ export function buildResearchMessages(request: ResearchRequest, need: number, av
   ];
 }
 
+/** Số liệu YouTube của chính kênh: video tốt / kém gần đây → làm thêm kiểu tốt, tránh kiểu kém. */
+function performanceLines(performance: RadarRequest['performance']): string[] {
+  if (!performance || (!performance.good.length && !performance.weak.length)) return [];
+  const row = (v: { title: string; views: number | null; viewsPerDay: number | null }) => `- ${v.title}${v.views !== null ? ` (${v.views} lượt xem` + (v.viewsPerDay !== null ? `, ~${v.viewsPerDay}/ngày)` : ')') : ''}`;
+  return [
+    'Kết quả gần đây của kênh mình (số liệu YouTube thật):',
+    ...(performance.good.length ? ['Video tốt (làm thêm theo hướng này):', ...performance.good.map(row)] : []),
+    ...(performance.weak.length ? ['Video kém (tránh chủ đề / cách kể giống vậy):', ...performance.weak.map(row)] : []),
+    'Dùng kết quả này cùng công thức đối thủ để chọn ý tưởng; giữ định vị riêng của kênh, không lặp lại cùng một khuôn.',
+  ];
+}
+
 /** Radar đối thủ: lượt đầu rút công thức + ý tưởng; lượt sau (nếu thiếu) chỉ xin thêm ý tưởng theo công thức đã có. */
 export function buildRadarMessages(request: ResearchRequest & { radar: RadarRequest }, need: number, avoid: readonly string[], insights: ResearchInsights | null): ChatMessage[] {
   const vi = request.language === 'vi';
@@ -64,6 +76,7 @@ export function buildRadarMessages(request: ResearchRequest & { radar: RadarRequ
         `Thời lượng mỗi video: khoảng ${minutes} phút (${request.targetDurationSec} giây).`,
         `Ngôn ngữ: ${vi ? 'tiếng Việt' : 'English'}.`,
         avoid.length ? `Tiêu đề cần tránh (đã làm hoặc đã có trên các kênh của mình):\n${avoid.slice(0, 200).map((t) => `- ${t}`).join('\n')}` : '',
+        ...performanceLines(request.radar.performance),
         insights ? `Công thức đã rút ra từ lượt trước:\n${insights.formula.map((f) => `- ${f}`).join('\n')}` : '',
         '',
         insights

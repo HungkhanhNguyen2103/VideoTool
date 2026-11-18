@@ -130,10 +130,23 @@ export const ResearchIdeaSchema = z.object({
 });
 export type ResearchIdea = z.infer<typeof ResearchIdeaSchema>;
 
+/** Kết quả gần đây của kênh mình (VCA lấy từ số liệu YouTube): video tốt / kém để radar điều chỉnh. */
+export const RadarPerformanceVideoSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  views: z.number().nonnegative().nullable().default(null),
+  viewsPerDay: z.number().nonnegative().nullable().default(null),
+});
+export const RadarPerformanceSchema = z.object({
+  good: z.array(RadarPerformanceVideoSchema).max(5).default([]),
+  weak: z.array(RadarPerformanceVideoSchema).max(5).default([]),
+});
+export type RadarPerformance = z.infer<typeof RadarPerformanceSchema>;
+
 /** Radar đối thủ: kênh của mình + các kênh đối thủ (link hoặc tên). */
 export const RadarRequestSchema = z.object({
   channel: z.string().trim().min(1).max(120),
   competitors: z.array(z.string().trim().min(1).max(300)).min(1).max(20),
+  performance: RadarPerformanceSchema.optional(),
 }).strict();
 export type RadarRequest = z.infer<typeof RadarRequestSchema>;
 
@@ -192,8 +205,22 @@ export const VcaPollSchema = z.object({
   cancel: z.array(VcaTrackedSchema).default([]),
   /** Video chờ ảnh Flow mà owner đã bấm "làm tiếp". */
   resume: z.array(VcaResumeSchema).default([]),
+  /** VCA cần số liệu YouTube mới của các kênh (bảng số liệu + radar tuần sau). */
+  stats: z.boolean().default(false),
 });
 export type VcaPoll = z.infer<typeof VcaPollSchema>;
+/** Job gom số liệu YouTube (chỉ đọc) của các kênh đã kết nối rồi gửi về VCA. */
+export const AUTOPILOT_STATS_JOB_TYPE = 'autopilot-stats';
+export type VcaStatsWindow = { views: number | null; watchMinutes: number | null; subsGained: number | null };
+export type VcaStatsVideo = {
+  id: string; title: string; publishedAt: string | null; durationSec: number; isShort: boolean;
+  views: number | null; likes: number | null; comments: number | null; viewsPerDay: number | null; avgViewPct: number | null;
+};
+/** Bản tóm tắt một kênh YouTube gửi VCA: không có token, email hay đường dẫn trên máy. */
+export type VcaChannelStats = {
+  youtubeChannelId: string; title: string; handle: string; subscribers: number | null;
+  last28: VcaStatsWindow; previous28: VcaStatsWindow; syncedAt: string | null; error: string; videos: VcaStatsVideo[];
+};
 export const VcaWaitSchema = z.object({ timeout: z.boolean(), boot: z.string(), seq: z.number() });
 
 export type VcaItemReport = {

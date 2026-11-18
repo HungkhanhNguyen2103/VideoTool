@@ -36,6 +36,19 @@ describe('radar', () => {
     expect(() => ResearchRequestSchema.parse({ topic: 'abc', count: 1, targetDurationSec: 60, radar: { channel: 'K', competitors: [] } })).toThrow();
   });
 
+  it('feeds own channel results (good / weak videos) into the radar prompt', async () => {
+    const withPerf = ResearchRequestSchema.parse({ ...request, radar: { ...request.radar, performance: { good: [{ title: 'Trận Bạch Đằng', views: 52000, viewsPerDay: 1700.5 }], weak: [{ title: 'Thành cổ Loa', views: 300 }] } } });
+    const prompts: string[] = [];
+    await researchRadar(withPerf, async (messages) => { prompts.push(messages.map((m) => m.content).join('\n')); return '{"insights":{"summary":"s"},"ideas":[{"title":"Ý tưởng A","brief":"Brief đủ dài cho ý tưởng A."},{"title":"Ý tưởng B","brief":"Brief đủ dài cho ý tưởng B."}]}'; });
+    expect(prompts[0]).toContain('Video tốt');
+    expect(prompts[0]).toContain('Trận Bạch Đằng (52000 lượt xem, ~1700.5/ngày)');
+    expect(prompts[0]).toContain('Video kém');
+    expect(prompts[0]).toContain('- Thành cổ Loa (300 lượt xem)');
+    const plain: string[] = [];
+    await researchRadar(request, async (messages) => { plain.push(messages.map((m) => m.content).join('\n')); return '{"insights":{"summary":"s"},"ideas":[{"title":"Ý tưởng C","brief":"Brief đủ dài cho ý tưởng C."},{"title":"Ý tưởng D","brief":"Brief đủ dài cho ý tưởng D."}]}'; });
+    expect(plain[0]).not.toContain('Kết quả gần đây của kênh mình');
+  });
+
   it('ignores empty insights', () => {
     expect(normalizeInsights({ summary: ' ', formula: [], standouts: [] })).toBeNull();
     expect(normalizeInsights('x')).toBeNull();

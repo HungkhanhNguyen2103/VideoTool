@@ -8,7 +8,7 @@ import { alignProjectWordTimings, analyzeProjectPopups, autoAnalyzeProjectPopups
 import { AiRequestError } from '../server/shared/ai/errors';
 import { logger } from '../server/shared/logger';
 import { isSceneActive } from '../contracts/scene-active';
-import { generateYoutubeReviewV2, generateYoutubeVideoIdeas, syncYoutubeChannel } from '../server/modules/youtube';
+import { collectYoutubeVcaStats, generateYoutubeReviewV2, generateYoutubeVideoIdeas, syncYoutubeChannel } from '../server/modules/youtube';
 import { YoutubeIdeasJobPayloadSchema } from '../contracts/youtube-ideas';
 import { loadConfig } from '../server/config';
 import { CLAUDE_CLI_DEFAULT_MODEL } from '../contracts/claude-cli';
@@ -22,8 +22,8 @@ import { createFfmpeg } from './ai-reel/media';
 import { findFileById } from '../server/modules/file-store';
 import path from 'node:path';
 import { keepSystemAwake } from './keep-awake';
-import { AUTOPILOT_JOB_TYPE, AUTOPILOT_RESEARCH_JOB_TYPE, AUTOPILOT_RESEARCH_PROJECT_ID, ResearchRequestSchema } from '../contracts/autopilot';
-import { chatWithFallback, reportVcaItem, reportVcaResearch, researchIdeas, researchRadar } from '../server/modules/autopilot';
+import { AUTOPILOT_JOB_TYPE, AUTOPILOT_RESEARCH_JOB_TYPE, AUTOPILOT_RESEARCH_PROJECT_ID, AUTOPILOT_STATS_JOB_TYPE, ResearchRequestSchema } from '../contracts/autopilot';
+import { chatWithFallback, reportVcaItem, reportVcaResearch, reportVcaStats, researchIdeas, researchRadar } from '../server/modules/autopilot';
 import { formatChatMessages } from '../server/shared/claude-cli/cli-chat';
 import { runAgy } from '../server/shared/agy/agy-runner';
 import { CLAUDE_CLI_READ_TOOLS } from '../server/shared/claude-cli/cli-runner';
@@ -252,6 +252,18 @@ jobHandlers[AUTOPILOT_RESEARCH_JOB_TYPE] = async (job, context) => {
     return { ideas };
   } catch (error) {
     if (batchId) await reportVcaResearch(batchId, { error: error instanceof Error ? error.message.slice(0, 500) : String(error) }).catch(() => undefined);
+    throw error;
+  }
+};
+
+// Số liệu YouTube cho Phòng Video: đồng bộ (chỉ đọc) các kênh đã kết nối rồi gửi bản tóm tắt về VCA.
+jobHandlers[AUTOPILOT_STATS_JOB_TYPE] = async (_job, context) => {
+  try {
+    const { channels, skipped } = await collectYoutubeVcaStats(context);
+    await reportVcaStats({ channels, skipped, ...(channels.length ? {} : { error: 'Chưa có kênh nào kết nối YouTube trong video-tool (mục Kênh → Kết nối YouTube).' }) });
+    return { channels: channels.length, skipped };
+  } catch (error) {
+    await reportVcaStats({ channels: [], error: error instanceof Error ? error.message.slice(0, 300) : String(error) }).catch(() => undefined);
     throw error;
   }
 };

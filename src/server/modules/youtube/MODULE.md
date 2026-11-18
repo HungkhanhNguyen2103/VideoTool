@@ -12,6 +12,10 @@
 - All Google REST requests use an injectable `fetch`. Do not log request headers, token responses, or raw provider error bodies.
 - This module never uploads, edits, schedules, deletes, comments on, or reads other creators' videos.
 
+## VCA snapshot (`vca-snapshot.ts`)
+
+- `collectYoutubeVcaStats(context)` syncs every connected channel profile one after another through `syncYoutubeChannel` (same quota guard; a failure or reconnect requirement is recorded per channel and does not stop the others), then `summarizeYoutubeChannel` builds a safe summary from stored documents for VCA AI's Phòng Video: subscribers, last/previous 28-day windows, and at most `VCA_STATS_VIDEO_LIMIT` (40) newest public videos. No credentials, emails, filesystem paths or raw provider responses are included. Called only by the worker's `autopilot-stats` job.
+
 ## API and quota rules
 
 - `GET /api/youtube/channels-overview` returns one safe summary per local channel profile. It reads stored channel credentials, daily analytics, and video documents only; it makes no Google request and consumes no quota. Totals include connected channels only, ignore unavailable values, and intentionally mix channel audiences.
