@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 // @ts-expect-error - plain .mjs script without types
-import { decide, openBitBrowser, readEnv } from '../../scripts/gatekeeper.mjs';
+import { decide, listBitBrowser, openBitBrowser, readEnv } from '../../scripts/gatekeeper.mjs';
 
 const MIN = 60_000;
 
@@ -49,5 +49,19 @@ describe('gatekeeper', () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+
+  it('lists BitBrowser profiles page by page, read-only fields, never throws', async () => {
+    const bodies: string[] = [];
+    const page0 = Array.from({ length: 100 }, (_, i) => ({ id: 'p' + String(i).padStart(6, '0'), name: 'Kênh ' + i, remark: i === 1 ? '@suviet' : '', seq: i, password: 'x' }));
+    const fake = (async (_url: string, init: RequestInit) => { bodies.push(String(init.body)); const page = JSON.parse(String(init.body)).page; return new Response(JSON.stringify({ success: true, data: { list: page === 0 ? page0 : [{ id: 'bad id!' }, { id: 'last000001', name: 'Cuối' }] } })); }) as unknown as typeof fetch;
+    const r = await listBitBrowser(fake);
+    expect(r.ok).toBe(true);
+    expect(r.profiles).toHaveLength(101);
+    expect(r.profiles[1]).toEqual({ id: 'p000001', name: 'Kênh 1', remark: '@suviet', seq: 1 });
+    expect(r.profiles[100]).toEqual({ id: 'last000001', name: 'Cuối', remark: '', seq: null });
+    expect(bodies).toEqual(['{"page":0,"pageSize":100}', '{"page":1,"pageSize":100}']);
+    expect((await listBitBrowser((async () => { throw new TypeError('fetch failed'); }) as unknown as typeof fetch)).msg).toContain('chua mo');
+    expect(await listBitBrowser((async () => new Response('{"success":false,"msg":"auth"}')) as unknown as typeof fetch)).toEqual({ ok: false, msg: 'auth', profiles: [] });
   });
 });

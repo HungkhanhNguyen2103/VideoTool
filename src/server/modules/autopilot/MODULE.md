@@ -25,7 +25,7 @@ Sau bước render thường (giữ làm nguồn tiếng và dự phòng), video
 
 ## Người gác cổng (scripts/gatekeeper.mjs)
 
-Chương trình nhỏ (Node thuần, không dùng GPU) do `scripts/autostart.ps1` cài thành tác vụ ẩn khi đăng nhập Windows (`conhost --headless`). Nó gọi `/app/agent/video/gate` (chờ tin ≤ 50 giây) và nhận `{ want, busy }`: có việc (`busy`) hoặc owner bấm Bật (`want: on`) thì chạy `npm run dev` (đổi bằng `GATE_START_CMD`); rảnh `GATE_IDLE_MINUTES` phút (mặc định 15) thì tắt cả cây tiến trình và báo `idle_stop` để VCA đưa nút về Tắt; owner bấm Tắt khi không có việc thì tắt ngay. video-tool mở tay thì không đụng vào. Nhật ký `data/gatekeeper.log`, `data/video-tool.log`.
+Chương trình nhỏ (Node thuần, không dùng GPU) do `scripts/autostart.ps1` cài thành tác vụ ẩn khi đăng nhập Windows (`conhost --headless`). Nó gọi `/app/agent/video/gate` (chờ tin ≤ 50 giây) và nhận `{ want, busy }`: có việc (`busy`) hoặc owner bấm Bật (`want: on`) thì chạy `npm run dev` (đổi bằng `GATE_START_CMD`); rảnh `GATE_IDLE_MINUTES` phút (mặc định 15) thì tắt cả cây tiến trình và báo `idle_stop` để VCA đưa nút về Tắt; owner bấm Tắt khi không có việc thì tắt ngay. video-tool mở tay thì không đụng vào. BitBrowser (Local API `BITBROWSER_API`, mặc định `127.0.0.1:54345`, token tuỳ chọn `BITBROWSER_KEY`): lệnh `bitbrowser-open` mở profile; `bitbrowser-list` và lúc khởi động đọc danh sách profile (chỉ id, tên, ghi chú, số thứ tự; tối đa 5 trang × 100) gửi VCA (`bit_profiles`) để chọn / tự ghép kênh. Nhật ký `data/gatekeeper.log`, `data/video-tool.log`.
 
 ## Radar đối thủ (job `autopilot-research` có `radar`)
 

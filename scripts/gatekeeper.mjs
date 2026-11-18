@@ -50,6 +50,29 @@ export async function openBitBrowser(profileId, fetchImpl = fetch) {
   }
 }
 
+const BIT_PAGE = 100, BIT_MAX_PAGES = 5;
+/** Danh sach profile BitBrowser (chi doc: id, ten, ghi chu, so thu tu). Tra { ok, msg, profiles } (khong bao gio nem loi). */
+export async function listBitBrowser(fetchImpl = fetch) {
+  const profiles = [];
+  try {
+    for (let page = 0; page < BIT_MAX_PAGES; page++) {
+      const r = await fetchImpl(`${BIT_API}/browser/list`, { method: 'POST', headers: { 'content-type': 'application/json', ...(BIT_KEY ? { 'x-api-key': BIT_KEY } : {}) }, body: JSON.stringify({ page, pageSize: BIT_PAGE }), signal: AbortSignal.timeout(20_000) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.success === false) return { ok: false, msg: String(j.msg || j.message || `BitBrowser bao loi ${r.status}`).slice(0, 200), profiles: [] };
+      const rows = Array.isArray(j.data?.list) ? j.data.list : [];
+      for (const p of rows) {
+        const id = String(p?.id ?? '');
+        if (!/^[A-Za-z0-9_-]{6,64}$/.test(id)) continue;
+        profiles.push({ id, name: String(p?.name ?? '').slice(0, 80), remark: String(p?.remark ?? '').slice(0, 120), seq: Number.isFinite(Number(p?.seq)) ? Number(p.seq) : null });
+      }
+      if (rows.length < BIT_PAGE) break;
+    }
+    return { ok: true, msg: `Da doc ${profiles.length} profile.`, profiles };
+  } catch (e) {
+    return { ok: false, msg: /ECONNREFUSED|fetch failed/i.test(String(e && e.message)) ? 'BitBrowser chua mo hoac chua dang nhap (Local API khong tra loi).' : String(e && e.message).slice(0, 200), profiles: [] };
+  }
+}
+
 function log(message) {
   try {
     try { if (statSync(LOG).size > 5_000_000) truncateSync(LOG, 0); } catch {}
@@ -116,6 +139,9 @@ async function main() {
   log(`khoi dong, ranh ${IDLE_MS / 60000} phut thi tat video-tool`);
   const state = { running: false, startedAt: 0, lastBusy: 0, wantWasOn: false };
   let since = 0, boot = '', idleStop = false, results = [];
+  // Luc khoi dong: doc danh sach profile BitBrowser (neu dang mo) gui VCA de chon / tu ghep voi kenh.
+  let bitProfiles = null;
+  { const r = await listBitBrowser(); if (r.ok) { bitProfiles = r.profiles; log(`BitBrowser: ${r.msg}`); } }
   const shutdown = () => { stopTool('nguoi gac cong dung'); setTimeout(() => process.exit(0), 1500); };
   process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown);
   for (;;) {
@@ -123,8 +149,8 @@ async function main() {
     state.running = toolRunning();
     let msg;
     try {
-      msg = await call('gate', { since, boot, timeout: results.length ? 1 : 50, tool: state.running || external, ...(idleStop ? { idle_stop: true } : {}), ...(results.length ? { command_results: results } : {}) }, 70_000);
-      idleStop = false; results = [];
+      msg = await call('gate', { since, boot, timeout: results.length ? 1 : 50, tool: state.running || external, ...(idleStop ? { idle_stop: true } : {}), ...(results.length ? { command_results: results } : {}), ...(bitProfiles ? { bit_profiles: bitProfiles } : {}) }, 70_000);
+      idleStop = false; results = []; bitProfiles = null;
     } catch (e) {
       log(`mat ket noi VCA (${e.message}), thu lai sau 20 giay`);
       await new Promise((r) => setTimeout(r, 20_000));
@@ -134,6 +160,7 @@ async function main() {
     // Lenh tu VCA (vd mo profile BitBrowser cua kenh): lam ngay, bao ket qua o lan goi sau.
     for (const c of Array.isArray(msg.commands) ? msg.commands.slice(0, 10) : []) {
       if (c && c.kind === 'bitbrowser-open') { const r = await openBitBrowser(c.profile); results.push({ id: String(c.id), ...r }); log(`mo BitBrowser ${c.profile}: ${r.msg}`); }
+      if (c && c.kind === 'bitbrowser-list') { const r = await listBitBrowser(); results.push({ id: String(c.id), ...r }); log(`BitBrowser: ${r.msg}`); }
     }
     if (external) { state.wantWasOn = msg.want === 'on'; continue; } // dang mo tay: khong dong vao
     const now = Date.now();
