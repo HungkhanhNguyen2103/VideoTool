@@ -81,6 +81,8 @@ function runReport(run: AutopilotRun, id: string): VcaItemReport {
   if (run.status === 'done') return { id, state: 'done', step: 'deliver', progress: 100, output_path: run.result?.outputPath ?? null, render_path: run.result?.renderPath ?? null, publish: run.result?.publish ?? null };
   if (run.status === 'failed') return { id, state: 'failed', step: run.step, progress: run.progress, error: run.error ?? 'Lỗi không rõ.' };
   if (run.status === 'cancelled') return { id, state: 'cancelled', step: run.step, progress: run.progress };
+  // Job còn trong hàng đợi (máy làm từng video một, hoặc vừa khởi động lại): VCA hiện "chờ lượt".
+  if (run.status === 'queued') return { id, state: 'queued', step: run.step, progress: run.progress };
   return { id, state: 'running', step: run.step, progress: run.progress };
 }
 

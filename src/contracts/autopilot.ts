@@ -225,7 +225,7 @@ export const VcaWaitSchema = z.object({ timeout: z.boolean(), boot: z.string(), 
 
 export type VcaItemReport = {
   id: string;
-  state: 'running' | 'waiting' | 'done' | 'failed' | 'cancelled';
+  state: 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'cancelled';
   step?: AutopilotStep | null;
   progress?: number;
   error?: string | null;
