@@ -9,6 +9,7 @@ import { spawn, execFile } from 'node:child_process';
 import { appendFileSync, mkdirSync, openSync, readFileSync, statSync, truncateSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { startTunnel } from './vt-tunnel.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = join(ROOT, 'data');
@@ -138,6 +139,12 @@ async function main() {
   if (!URL_BASE || !SECRET) { log('Thieu VCA_URL / VCA_LINK_SECRET trong .env (chay scripts\\vo.ps1 video-link ben AI-Virtual-Office). Dung.'); process.exit(2); }
   log(`khoi dong, ranh ${IDLE_MS / 60000} phut thi tat video-tool`);
   const state = { running: false, startedAt: 0, lastBusy: 0, wantWasOn: false };
+  // Duong ham xem video-tool tu xa (Hung 21/11): mo trang tu Phong Video -> VCA chuyen ve day. Dang xem = dang ban (khong tu tat).
+  if (env.VT_TUNNEL !== '0') {
+    const target = String(env.VT_VIEW_URL || (/\bdev\b/.test(START_CMD) ? 'http://127.0.0.1:5173' : `http://127.0.0.1:${env.PORT || 3000}`)).replace(/\/+$/, '');
+    startTunnel({ urlBase: URL_BASE, secret: SECRET, target, log, onActivity: () => { state.lastBusy = Date.now(); },
+      ensureTool: () => { if (!toolRunning()) { startTool(); state.running = true; state.startedAt = Date.now(); } } });
+  }
   let since = 0, boot = '', idleStop = false, results = [];
   // Luc khoi dong: doc danh sach profile BitBrowser (neu dang mo) gui VCA de chon / tu ghep voi kenh.
   let bitProfiles = null;
