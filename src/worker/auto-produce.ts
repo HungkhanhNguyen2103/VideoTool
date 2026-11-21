@@ -36,6 +36,8 @@ export type AutoProduceDeps = {
   /** Gửi một dòng nhật ký về thẻ video trên VCA. */
   note?: (id: string, note: string) => Promise<void>;
   aiReel?: (project: ProjectDetail, standardRender: string, build: AutoProduceRequest['build'], context: JobContext) => Promise<{ output: string; aiSegments: number; fallbackSegments: number }>;
+  /** Kieu dung "Giai thich (tin tuc)": khuon business-explainer; loi thi giu ban dung thuong. */
+  explainer?: (project: ProjectDetail, context: JobContext) => Promise<{ output: string; scenes: number; planned: number; fallback: number }>;
 };
 
 type Job = Parameters<JobHandler>[0];
@@ -273,6 +275,22 @@ export function createAutoProduceHandler(deps: AutoProduceDeps): JobHandler {
           } catch (error) {
             if (await cancelled()) return;
             await context.appendLog(`AI tự dựng lỗi, dùng bản dựng thường: ${error instanceof Error ? error.message.slice(0, 500) : String(error)}`);
+          }
+        }
+      }
+
+      // 7b'. Giải thích (tin tức): khuôn lịch / dòng thời gian / ảnh trong khung / viên chữ. Lỗi thì giữ bản dựng thường.
+      if (request.build.mode === 'explainer') {
+        await begin('ai-build');
+        if (!deps.explainer) await context.appendLog('Máy chưa bật kiểu dựng Giải thích; dùng bản dựng thường.');
+        else {
+          try {
+            const r = await deps.explainer(project, stepContext(context, 'ai-build'));
+            finalPath = r.output;
+            await context.appendLog(`Giải thích xong: ${r.scenes} cảnh (${r.planned} theo AI, ${r.fallback} dự phòng).`);
+          } catch (error) {
+            if (await cancelled()) return;
+            await context.appendLog(`Giải thích lỗi, dùng bản dựng thường: ${error instanceof Error ? error.message.slice(0, 500) : String(error)}`);
           }
         }
       }

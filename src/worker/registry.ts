@@ -18,6 +18,9 @@ import { createClaudeCliChat } from '../server/shared/claude-cli/cli-chat';
 import { handleGenerateImages } from '../server/modules/asset';
 import { createAutoProduceHandler } from './auto-produce';
 import { buildAiReel } from './ai-reel/build';
+import { runAgent } from './ai-reel/agent';
+import { buildExplainer } from './explainer/build';
+import { runRepoScript } from './explainer/scripts';
 import { createFfmpeg } from './ai-reel/media';
 import { findFileById } from '../server/modules/file-store';
 import path from 'node:path';
@@ -210,6 +213,22 @@ jobHandlers[AUTOPILOT_JOB_TYPE] = createAutoProduceHandler({
         const file = scene?.assetFileId && scene.assetType === 'image' ? await findFileById(scene.assetFileId) : null;
         return file ? path.resolve(config.FILES_DIR, file.storedPath) : null;
       },
+    });
+  },
+  // Kieu dung "Giai thich (tin tuc)" (Hung 21/11): giong VieNeu + moc tu cua du an -> khuon business-explainer.
+  explainer: (project, context) => {
+    const config = loadConfig();
+    return buildExplainer(project, context, {
+      workRoot: path.resolve(config.FILES_DIR, '..', 'explainer'),
+      sceneImage: async (sceneId) => {
+        const scene = project.scenes.find((s) => s.id === sceneId);
+        const file = scene?.assetFileId && scene.assetType === 'image' ? await findFileById(scene.assetFileId) : null;
+        return file ? path.resolve(config.FILES_DIR, file.storedPath) : null;
+      },
+      // Hai cong cu dong lenh cua business-explainer (chay rieng bang tsx, khong gop vao worker).
+      exportVoice: async (projectId, runDir) => { await runRepoScript('src/remotion/business-explainer/export-run-voice.ts', ['--project', projectId, '--run-dir', runDir, '--api-base', `http://127.0.0.1:${config.PORT}`], 10 * 60_000); },
+      runAgent,
+      render: async (args) => { await runRepoScript('src/remotion/business-explainer/render-from-run.ts', args, 60 * 60_000); return {}; },
     });
   },
 });

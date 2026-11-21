@@ -39,9 +39,10 @@ export const AutoProduceRequestSchema = z.object({
   images: z.object({ provider: z.enum([...IMAGE_PROVIDERS, AUTOPILOT_FLOW_PROVIDER] as const), model: z.string().trim().min(1) }).strict()
     .default({ provider: 'codex-cli', model: 'gpt-image-2' })
     .refine((value) => value.provider === AUTOPILOT_FLOW_PROVIDER || imageModelOption(value.provider, value.model) !== undefined, { message: 'Model ảnh không thuộc nhà cung cấp đã chọn.', path: ['model'] }),
-  /** Kiểu dựng: standard = ảnh + chuyển động (nhanh, hàng loạt); ai = đạo diễn Claude + thợ Codex/Claude viết code Remotion theo kỹ năng phong cách. */
+  /** Kiểu dựng: standard = ảnh + chuyển động (nhanh, hàng loạt); ai = đạo diễn Claude + thợ Codex/Claude viết code Remotion theo kỹ năng phong cách;
+   *  explainer = khuôn giải thích kiểu tin tức (lịch, dòng thời gian, ảnh trong khung, viên chữ; Hưng 21/11). */
   build: z.object({
-    mode: z.enum(['standard', 'ai']).default('standard'),
+    mode: z.enum(['standard', 'ai', 'explainer']).default('standard'),
     style: z.string().regex(/^[a-z0-9][a-z0-9-]{1,60}$/u).default('case-file-explainer'),
     worker: z.enum(['codex', 'claude']).default('codex'),
   }).strict().default({ mode: 'standard', style: 'case-file-explainer', worker: 'codex' }),
