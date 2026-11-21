@@ -138,6 +138,12 @@ export async function stageRunAssets(loaded: LoadedRunFolder, publicDir: string)
   return staged;
 }
 
+/** May khong tai duoc trinh duyet cua Remotion (mang chan): dung Chrome co san qua REMOTION_BROWSER_EXECUTABLE. */
+function browserExecutableOption(): { browserExecutable?: string } {
+  const executable = process.env.REMOTION_BROWSER_EXECUTABLE?.trim();
+  return executable ? { browserExecutable: executable } : {};
+}
+
 function getOutputPath(options: RenderCliOptions, runDir: string): string {
   return options.outPath
     ? path.resolve(options.outPath)
@@ -226,6 +232,7 @@ export async function executeRender(args: ReadonlyArray<string>, dependencies: R
       inputProps,
       logLevel: 'error',
       chromiumOptions: REMOTION_CHROMIUM_OPTIONS,
+      ...browserExecutableOption(),
     });
 
     const totalCompositionFrames = composition.durationInFrames;
@@ -265,6 +272,7 @@ export async function executeRender(args: ReadonlyArray<string>, dependencies: R
       ...(options.concurrency === undefined ? {} : { concurrency: options.concurrency }),
       outputLocation: outputPath,
       chromiumOptions: REMOTION_CHROMIUM_OPTIONS,
+      ...browserExecutableOption(),
       hardwareAcceleration: 'if-possible',
       ...dependencies.renderMediaOptions,
       ffmpegOverride: observeFfmpegArgs,

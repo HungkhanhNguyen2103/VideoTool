@@ -39,6 +39,10 @@ export function collectSceneAssetReferences(scenes: ReadonlyArray<BusinessScene>
         sceneId: scene.id,
         field: `mascot.poses.${index}.pose`,
       }));
+    } else if (scene.type === 'timeline') {
+      scene.events.forEach((event, index) => { if (event.asset) references.push({ assetPath: event.asset, sceneId: scene.id, field: `events.${index}.asset` }); });
+    } else if (scene.type === 'framed-photo' || scene.type === 'footage' || scene.type === 'photo-callout') {
+      references.push({ assetPath: scene.asset, sceneId: scene.id, field: 'asset' });
     } else if (scene.type === 'focus') {
       scene.mascot.poses.forEach((pose, index) => references.push({
         assetPath: `mascot/rua-so_${pose.pose}.png`,

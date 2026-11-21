@@ -63,3 +63,17 @@ Exit codes: `0` render and report completed; `1` other runtime/render error; `2`
 ## Scene types
 
 Version 1 supports only `sticker-row`, `photo`, `number-card`, and `focus`, as defined in `scenes-json-spec.md`. Adding a scene type requires a separately approved task that updates the Zod schema, cue traversal/reporting, asset validation/staging, composition scene renderer, tests, and this module guide. Do not add a new type by editing a production run.
+
+## News explainer scenes (Hưng 21/11)
+
+Five extra scene types rebuild the "news / diplomacy explainer" look of the reference video (calendar, timeline, framed photo, footage with credit, photo callout). They live in `NewsScenes.tsx` and reuse cues, captions and the rights gate:
+
+- `calendar`: month card with highlighted `days` (each may have a word `cue`), `kicker`, `title`, up to 3 yellow `highlight` lines.
+- `timeline`: `title`, axis, up to 8 `events` (`date`, `label`, optional `asset`, optional `cue`); the newest shown event gets the photo card.
+- `framed-photo`: white-bordered photo over a blurred copy of itself, optional `kicker`, `caption`, `credit`.
+- `footage`: an mp4 `asset` (`startFromSec`, `framed`, `muted` default true) with optional `credit`.
+- `photo-callout`: full photo with slow zoom, optional `kicker` / `title`, up to 5 `pills` and 4 `checks` (colors: yellow, red, orange, blue, purple, green).
+
+Every `asset` is a rights reference: `--final` refuses unless its row in the rights markdown is `CLEARED`. A credit line ("Nguồn: …") tells viewers where footage came from; it does not replace permission to use it.
+
+`REMOTION_BROWSER_EXECUTABLE` (optional) points Remotion at an installed Chrome when its own browser download is blocked.

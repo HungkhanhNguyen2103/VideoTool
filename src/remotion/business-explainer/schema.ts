@@ -110,11 +110,87 @@ const FocusSceneSchema = z.object({
   mascot: MascotSchema,
 }).strict();
 
+// ---- Khuon "Mau giai thich" kieu tin tuc / ngoai giao (Hung 21/11, theo video mau APEC) ----
+const calloutColor = z.enum(['yellow', 'red', 'orange', 'blue', 'purple', 'green']);
+const CreditSchema = nonEmptyText.and(boundedText(60));
+
+const CalendarSceneSchema = z.object({
+  id: nonEmptyText,
+  type: z.literal('calendar'),
+  start: SceneCueSchema,
+  note: z.string().optional(),
+  month: z.number().int().min(1).max(12),
+  year: z.number().int().min(1900).max(2200),
+  /** Ngay to mau, hien lan luot (cue) hoac ngay tu dau. */
+  days: z.array(z.object({ day: z.number().int().min(1).max(31), cue: WordCueSchema.optional() }).strict()).min(1).max(31),
+  kicker: boundedText(40).optional(),
+  title: nonEmptyText,
+  highlight: z.array(nonEmptyText).max(3).default([]),
+}).strict();
+
+const TimelineSceneSchema = z.object({
+  id: nonEmptyText,
+  type: z.literal('timeline'),
+  start: SceneCueSchema,
+  note: z.string().optional(),
+  title: nonEmptyText,
+  axisLabel: boundedText(24).default('Thời gian'),
+  /** Moc lan luot; moc moi nhat co anh noi tren truc. */
+  events: z.array(z.object({
+    date: boundedText(16),
+    label: boundedText(60),
+    asset: assetPath.optional(),
+    cue: WordCueSchema.optional(),
+  }).strict()).min(1).max(8),
+}).strict();
+
+const FramedPhotoSceneSchema = z.object({
+  id: nonEmptyText,
+  type: z.literal('framed-photo'),
+  start: SceneCueSchema,
+  note: z.string().optional(),
+  asset: assetPath,
+  kicker: boundedText(48).optional(),
+  caption: boundedText(80).optional(),
+  credit: CreditSchema.optional(),
+}).strict();
+
+const FootageSceneSchema = z.object({
+  id: nonEmptyText,
+  type: z.literal('footage'),
+  start: SceneCueSchema,
+  note: z.string().optional(),
+  /** Clip mp4 (tu quay / co giay phep / tu lieu bao chi: rights.md quyet dinh ban chinh thuc co xuat duoc khong). */
+  asset: assetPath,
+  startFromSec: z.number().finite().min(0).default(0),
+  framed: z.boolean().default(false),
+  muted: z.boolean().default(true),
+  credit: CreditSchema.optional(),
+}).strict();
+
+const PhotoCalloutSceneSchema = z.object({
+  id: nonEmptyText,
+  type: z.literal('photo-callout'),
+  start: SceneCueSchema,
+  note: z.string().optional(),
+  asset: assetPath,
+  kicker: boundedText(32).optional(),
+  title: boundedText(48).optional(),
+  pills: z.array(z.object({ text: boundedText(70), color: calloutColor.default('blue'), cue: WordCueSchema.optional() }).strict()).max(5).default([]),
+  checks: z.array(z.object({ text: boundedText(32), color: calloutColor.default('orange'), cue: WordCueSchema.optional() }).strict()).max(4).default([]),
+  credit: CreditSchema.optional(),
+}).strict();
+
 export const SceneSchema = z.discriminatedUnion('type', [
   StickerRowSceneSchema,
   PhotoSceneSchema,
   NumberCardSceneSchema,
   FocusSceneSchema,
+  CalendarSceneSchema,
+  TimelineSceneSchema,
+  FramedPhotoSceneSchema,
+  FootageSceneSchema,
+  PhotoCalloutSceneSchema,
 ]);
 
 export const ScenesDocumentSchema = z.object({
@@ -151,4 +227,10 @@ export type StickerRowScene = Extract<BusinessScene, { type: 'sticker-row' }>;
 export type PhotoScene = Extract<BusinessScene, { type: 'photo' }>;
 export type NumberCardScene = Extract<BusinessScene, { type: 'number-card' }>;
 export type FocusScene = Extract<BusinessScene, { type: 'focus' }>;
+export type CalendarScene = Extract<BusinessScene, { type: 'calendar' }>;
+export type TimelineScene = Extract<BusinessScene, { type: 'timeline' }>;
+export type FramedPhotoScene = Extract<BusinessScene, { type: 'framed-photo' }>;
+export type FootageScene = Extract<BusinessScene, { type: 'footage' }>;
+export type PhotoCalloutScene = Extract<BusinessScene, { type: 'photo-callout' }>;
+export const NEWS_SCENE_TYPES = ['calendar', 'timeline', 'framed-photo', 'footage', 'photo-callout'] as const;
 export type ApprovedMascotPose = typeof MASCOT_POSES[number];

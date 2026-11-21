@@ -123,6 +123,15 @@ function cuesForScene(scene: BusinessScene): SceneCueSource[] {
     scene.mascot.poses.forEach((pose, index) => {
       if (pose.cue) cues.push({ elementId: `${scene.id}.mascot.poses.${index}`, cue: pose.cue, field: `mascot.poses.${index}.cue` });
     });
+  } else if (scene.type === 'calendar') {
+    scene.days.forEach((d, index) => { if (d.cue) cues.push({ elementId: `${scene.id}.days.${index}`, cue: d.cue, field: `days.${index}.cue` }); });
+  } else if (scene.type === 'timeline') {
+    scene.events.forEach((e, index) => { if (e.cue) cues.push({ elementId: `${scene.id}.events.${index}`, cue: e.cue, field: `events.${index}.cue` }); });
+  } else if (scene.type === 'photo-callout') {
+    scene.pills.forEach((p, index) => { if (p.cue) cues.push({ elementId: `${scene.id}.pills.${index}`, cue: p.cue, field: `pills.${index}.cue` }); });
+    scene.checks.forEach((c, index) => { if (c.cue) cues.push({ elementId: `${scene.id}.checks.${index}`, cue: c.cue, field: `checks.${index}.cue` }); });
+  } else if (scene.type === 'framed-photo' || scene.type === 'footage') {
+    // khong co phan tu hien theo loi doc
   } else {
     if (scene.card?.cue) cues.push({ elementId: `${scene.id}.card`, cue: scene.card.cue, field: 'card.cue' });
     if (scene.type === 'focus') {

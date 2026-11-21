@@ -11,6 +11,7 @@ import { MascotPose } from '../style-spike/layers/MascotPose';
 import { NumberCard } from '../style-spike/layers/NumberCard';
 import { WordCaption } from '../style-spike/layers/WordCaption';
 import { InternalDraftTag } from '../style-spike/layers/InternalDraftTag';
+import { CalendarNews, FootageNews, FramedPhotoNews, PhotoCalloutNews, TimelineNews } from './NewsScenes';
 import {
   FOCUS_TAG_BASE_FONT_SIZE_PX,
   FOCUS_TAG_BASE_LETTER_SPACING_PX,
@@ -231,6 +232,12 @@ function SceneContent({ scene, words, fontReady }: { scene: ResolvedScene; words
     case 'photo': return <PhotoScene scene={scene} words={words} />;
     case 'number-card': return <NumberCardScene scene={scene} words={words} />;
     case 'focus': return <FocusScene scene={scene} words={words} fontReady={fontReady} />;
+    // Khuon "Mau giai thich" kieu tin tuc (Hung 21/11): them phu de theo loi doc nhu cac canh khac.
+    case 'calendar': return <><CalendarNews scene={scene} /><SceneCaption scene={scene} words={words} /></>;
+    case 'timeline': return <><TimelineNews scene={scene} /><SceneCaption scene={scene} words={words} /></>;
+    case 'framed-photo': return <><FramedPhotoNews scene={scene} /><SceneCaption scene={scene} words={words} /></>;
+    case 'footage': return <><FootageNews scene={scene} /><SceneCaption scene={scene} words={words} /></>;
+    case 'photo-callout': return <><PhotoCalloutNews scene={scene} /><SceneCaption scene={scene} words={words} /></>;
   }
 }
 
