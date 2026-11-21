@@ -141,7 +141,8 @@ async function main() {
   const state = { running: false, startedAt: 0, lastBusy: 0, wantWasOn: false };
   // Duong ham xem video-tool tu xa (Hung 21/11): mo trang tu Phong Video -> VCA chuyen ve day. Dang xem = dang ban (khong tu tat).
   if (env.VT_TUNNEL !== '0') {
-    const target = String(env.VT_VIEW_URL || (/\bdev\b/.test(START_CMD) ? 'http://127.0.0.1:5173' : `http://127.0.0.1:${env.PORT || 3000}`)).replace(/\/+$/, '');
+    const port = /\bdev\b/.test(START_CMD) ? 5173 : Number(env.PORT || 3000);
+    const target = env.VT_VIEW_URL ? [String(env.VT_VIEW_URL)] : [`http://127.0.0.1:${port}`, `http://[::1]:${port}`];
     startTunnel({ urlBase: URL_BASE, secret: SECRET, target, log, onActivity: () => { state.lastBusy = Date.now(); },
       ensureTool: () => { if (!toolRunning()) { startTool(); state.running = true; state.startedAt = Date.now(); } } });
   }

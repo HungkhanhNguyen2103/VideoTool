@@ -21,13 +21,18 @@ export function safePath(p) {
 
 export function startTunnel({ urlBase, secret, target, log = () => {}, onActivity = () => {}, ensureTool = () => {}, WS = globalThis.WebSocket, fetchImpl = fetch }) {
   let ws = null, stopped = false, backoff = 2000;
+  // Vite / Express tren Windows hay chi nghe "localhost" = ::1 (IPv6): thu ca 127.0.0.1 va [::1], nho cai dang chay.
+  const targets = (Array.isArray(target) ? target : [target]).map((t) => String(t).replace(/\/+$/, ''));
+  let base = targets[0];
+  async function alive(t) { try { await fetchImpl(t + '/', { method: 'HEAD', signal: AbortSignal.timeout(3000) }); return true; } catch { return false; } }
+  async function pickBase() { for (const t of targets) if (await alive(t)) { if (t !== base) log(`duong ham: dung ${t}`); base = t; return true; } return false; }
   const active = new Map();
   const send = (o) => { try { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); } catch {} };
 
   async function waitTarget(ms) {
     const end = Date.now() + ms;
     while (Date.now() < end) {
-      try { await fetchImpl(target + '/', { method: 'HEAD', signal: AbortSignal.timeout(3000) }); return true; } catch {}
+      if (await pickBase()) return true;
       await new Promise((r) => setTimeout(r, 2000));
     }
     return false;
@@ -43,13 +48,15 @@ export function startTunnel({ urlBase, secret, target, log = () => {}, onActivit
     if (f.b64 && !['GET', 'HEAD'].includes(init.method)) init.body = Buffer.from(f.b64, 'base64');
     try {
       let r;
-      try { r = await fetchImpl(target + path, init); }
+      try { r = await fetchImpl(base + path, init); }
       catch (e) {
         if (ac.signal.aborted) return;
-        log(`duong ham: video-tool chua chay (${e.message}), bat len`);
-        ensureTool();
-        if (!(await waitTarget(90_000))) return send({ t: 'err', id: f.id, msg: 'video-tool chưa khởi động xong, thử lại sau ít phút.' });
-        r = await fetchImpl(target + path, init);
+        if (!(await pickBase())) {
+          log(`duong ham: video-tool chua chay (${e.message}), bat len`);
+          ensureTool();
+          if (!(await waitTarget(90_000))) return send({ t: 'err', id: f.id, msg: 'video-tool chưa khởi động xong, thử lại sau ít phút.' });
+        }
+        r = await fetchImpl(base + path, init);
       }
       const headers = {};
       r.headers.forEach((v, k) => { headers[k] = v; });
