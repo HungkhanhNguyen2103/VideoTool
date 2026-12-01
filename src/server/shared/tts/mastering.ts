@@ -60,6 +60,21 @@ export async function masterAudio(buffer: Buffer, speed = 1): Promise<Buffer> {
   }
 }
 
+/** Đổi âm thanh bất kỳ (mp3 từ VPS2...) sang WAV PCM 16-bit mono 48 kHz như máy đọc trên máy này trả về. */
+export async function toPcmWav(buffer: Buffer): Promise<Buffer> {
+  const config = loadConfig();
+  const directory = await mkdtemp(path.join(tmpdir(), 'video-tool-wav-'));
+  const input = path.join(directory, 'input.audio');
+  const output = path.join(directory, 'out.wav');
+  try {
+    await writeFile(input, buffer);
+    await runProcess(config.FFMPEG_PATH, ['-y', '-i', input, '-ac', '1', '-ar', '48000', '-c:a', 'pcm_s16le', output]);
+    return await readFile(output);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
 /** Applies only the requested tempo, leaving the one loudness pass for post-pause mastering. */
 export async function applyTempoOnly(buffer: Buffer, speed: number): Promise<Buffer> {
   const config = loadConfig();

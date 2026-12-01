@@ -25,6 +25,11 @@ const EnvSchema = z.object({
   TTS_REF_AUDIO_PATH: z.string().min(1).default('./lib/speech/audio.WAV'),
   TTS_REF_AUDIO_TEXT: z.string().min(1).default('Ai cũng biết Quang Trung là người đánh tan 29 vạn quân Thanh chỉ trong 5 ngày tết.'),
   TTS_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
+  // Nơi đọc giọng: local = máy chủ Python trên máy này (TTS_API_URL); vca = VieNeu trên VPS2 qua VCA (cần VCA_URL + VCA_LINK_SECRET),
+  // lỗi thì tự đọc bằng máy này. TTS_VCA_VOICE: "v:<id>" (giọng nhân bản ở trang Giọng đọc) hoặc "p:<tên giọng có sẵn>"; trống = theo giọng của dự án.
+  TTS_PROVIDER: z.enum(['local', 'vca']).catch('local').default('local'),
+  TTS_VCA_VOICE: z.string().trim().default(''),
+  TTS_VCA_TIMEOUT_MS: z.coerce.number().int().positive().default(900_000),
   ALIGN_API_URL: z.string().url().default('http://127.0.0.1:8000/api/align'),
   ALIGN_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
   DEPTH_API_URL: z.string().url().default('http://127.0.0.1:8000/api/depth'),

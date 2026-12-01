@@ -3,6 +3,8 @@ import { loadConfig } from '../../config';
 import { AppError } from '../errors';
 import { logger } from '../logger';
 import type { TtsClient, TtsOptions } from './types';
+import { toPcmWav } from './mastering';
+import { createVcaTtsClient, withLocalFallback } from './vca';
 
 type VieneuClientOptions = {
   apiUrl: string;
@@ -79,13 +81,24 @@ let singleton: TtsClient | null = null;
 export function getTtsClient(): TtsClient {
   if (!singleton) {
     const config = loadConfig();
-    singleton = createVieneuClient({
+    const local = createVieneuClient({
       apiUrl: config.TTS_API_URL,
       defaultVoice: config.TTS_DEFAULT_VOICE,
       defaultRefAudioPath: path.resolve(config.TTS_REF_AUDIO_PATH),
       defaultRefAudioText: config.TTS_REF_AUDIO_TEXT,
       timeoutMs: config.TTS_TIMEOUT_MS,
     });
+    const useVca = config.TTS_PROVIDER === 'vca' && config.VCA_URL && config.VCA_LINK_SECRET;
+    if (config.TTS_PROVIDER === 'vca' && !useVca) logger.warn('TTS_PROVIDER=vca nhưng chưa nối VCA (VCA_URL / VCA_LINK_SECRET); đọc bằng máy này.');
+    singleton = useVca
+      ? withLocalFallback(createVcaTtsClient({
+        url: config.VCA_URL,
+        secret: config.VCA_LINK_SECRET,
+        voice: config.TTS_VCA_VOICE || undefined,
+        timeoutMs: config.TTS_VCA_TIMEOUT_MS,
+        toWav: toPcmWav,
+      }), local)
+      : local;
   }
   return singleton;
 }
